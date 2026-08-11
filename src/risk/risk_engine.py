@@ -1,12 +1,15 @@
 # ============================================================
 # SOFTWARE QUALITY RISK ENGINE
 # ============================================================
+
 #
 # This module analyzes software quality metrics and identifies:
-#   1. Detected risks
-#   2. Why each risk matters
-#   3. Recommended remediation
-#   4. Priority actions
+#
+# 1. Detected risks
+# 2. Why each risk matters
+# 3. Recommended remediation
+# 4. Priority actions
+# 5. Code quality risk score
 #
 # It does NOT modify or replace the XGBoost model.
 # ============================================================
@@ -350,6 +353,107 @@ def analyze_risks(metrics):
 
 
     # ========================================================
+    # 6. COMPLEXITY SCORE
+    # ========================================================
+
+    if complexity >= 10:
+
+        complexity_score = 1.0
+
+    elif complexity >= 7:
+
+        complexity_score = 0.7
+
+    elif complexity >= 5:
+
+        complexity_score = 0.4
+
+    else:
+
+        complexity_score = 0.1
+
+
+    # ========================================================
+    # 7. BRANCH SCORE
+    # ========================================================
+
+    if branch_count >= 10:
+
+        branch_score = 1.0
+
+    elif branch_count >= 7:
+
+        branch_score = 0.7
+
+    elif branch_count >= 4:
+
+        branch_score = 0.4
+
+    else:
+
+        branch_score = 0.1
+
+
+    # ========================================================
+    # 8. LOC SCORE
+    # ========================================================
+
+    if loc >= 200:
+
+        loc_score = 1.0
+
+    elif loc >= 100:
+
+        loc_score = 0.7
+
+    elif loc >= 50:
+
+        loc_score = 0.4
+
+    else:
+
+        loc_score = 0.1
+
+
+    # ========================================================
+    # 9. HALSTEAD VOLUME SCORE
+    # ========================================================
+
+    if halstead_volume >= 1000:
+
+        halstead_score = 1.0
+
+    elif halstead_volume >= 500:
+
+        halstead_score = 0.7
+
+    elif halstead_volume >= 300:
+
+        halstead_score = 0.4
+
+    else:
+
+        halstead_score = 0.1
+
+
+    # ========================================================
+    # 10. CODE QUALITY RISK SCORE
+    # ========================================================
+
+    code_risk_score = (
+
+        (complexity_score * 0.40)
+
+        + (branch_score * 0.30)
+
+        + (loc_score * 0.15)
+
+        + (halstead_score * 0.15)
+
+    )
+
+
+    # ========================================================
     # REMOVE DUPLICATE ACTIONS
     # ========================================================
 
@@ -384,5 +488,6 @@ def analyze_risks(metrics):
 
     return {
         "detected_risks": detected_risks,
-        "recommended_actions": recommended_actions
+        "recommended_actions": recommended_actions,
+        "code_risk_score": code_risk_score
     }
