@@ -2,20 +2,33 @@ import os
 import sys
 from pathlib import Path
 
+
+# ============================================================
+# PROJECT ROOT
+# ============================================================
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+# Make project root available to Python
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+
+# ============================================================
+# THIRD-PARTY IMPORTS
+# ============================================================
+
 import joblib
 import pandas as pd
 import streamlit as st
 
 
 # ============================================================
-# PROJECT PATH
+# PROJECT IMPORTS
 # ============================================================
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-sys.path.insert(0, str(PROJECT_ROOT))
-
 from src.analysis.metric_extractor import extract_metrics
+from src.risk.risk_engine import analyze_risks
 
 
 # ============================================================
@@ -156,6 +169,12 @@ if uploaded_file is not None:
                 metrics = extract_metrics(
                     uploaded_path
                 )
+                
+                # =================================================
+                # RISK EXPLANATION ENGINE
+                # =================================================
+
+                risk_analysis = analyze_risks(metrics)
 
 
                 # =================================================
@@ -216,130 +235,33 @@ if uploaded_file is not None:
                 halstead_volume = metrics["v"]
 
 
-                # =================================================
-                # COMPLEXITY SCORE
-                # =================================================
-
-                if complexity >= 10:
-
-                    complexity_score = 1.0
-
-                elif complexity >= 7:
-
-                    complexity_score = 0.7
-
-                elif complexity >= 5:
-
-                    complexity_score = 0.4
-
-                else:
-
-                    complexity_score = 0.1
-
-
-                # =================================================
-                # BRANCH SCORE
+               # =================================================
+                # BACKEND RISK ANALYSIS
                 # =================================================
 
-                if branch_count >= 10:
-
-                    branch_score = 1.0
-
-                elif branch_count >= 7:
-
-                    branch_score = 0.7
-
-                elif branch_count >= 4:
-
-                    branch_score = 0.4
-
-                else:
-
-                    branch_score = 0.1
-
-
-                # =================================================
-                # LOC SCORE
-                # =================================================
-
-                if loc >= 200:
-
-                    loc_score = 1.0
-
-                elif loc >= 100:
-
-                    loc_score = 0.7
-
-                elif loc >= 50:
-
-                    loc_score = 0.4
-
-                else:
-
-                    loc_score = 0.1
-
-
-                # =================================================
-                # HALSTEAD VOLUME SCORE
-                # =================================================
-
-                if halstead_volume >= 1000:
-
-                    halstead_score = 1.0
-
-                elif halstead_volume >= 500:
-
-                    halstead_score = 0.7
-
-                elif halstead_volume >= 300:
-
-                    halstead_score = 0.4
-
-                else:
-
-                    halstead_score = 0.1
-
-
-                # =================================================
-                # CODE QUALITY RISK SCORE
-                # =================================================
-
-                code_risk_score = (
-
-                    (complexity_score * 0.40)
-
-                    + (branch_score * 0.30)
-
-                    + (loc_score * 0.15)
-
-                    + (halstead_score * 0.15)
-
+                risk_analysis = analyze_risks(
+                    {
+                        "v(g)": complexity,
+                        "branchCount": branch_count,
+                        "loc": loc,
+                        "v": halstead_volume
+                    }
                 )
 
+                detected_risks = risk_analysis["detected_risks"]
+
+                recommended_actions = risk_analysis["recommended_actions"]
+
+                code_risk_score = risk_analysis["code_risk_score"]
+
 
                 # =================================================
-                # HYBRID RISK SCORE
-                #
-                # 60% XGBoost AI
-                # 40% Code Quality
+                # HYBRID AI + CODE QUALITY RISK
                 # =================================================
 
                 hybrid_score = (
-
                     (ai_probability * 0.60)
-
                     + (code_risk_score * 0.40)
-
-                )
-
-
-                # =================================================
-                # SEVERE COMPLEXITY DETECTION
-                # =================================================
-
-                severe_complexity = (
-                    complexity >= 10
-                    and branch_count >= 8
                 )
 
 
@@ -347,8 +269,11 @@ if uploaded_file is not None:
                 # FINAL RISK CLASSIFICATION
                 # =================================================
 
-                # HIGH
-                # Severe structural complexity OR strong AI/hybrid risk
+                severe_complexity = (
+                    complexity >= 10
+                    and branch_count >= 8
+                )
+
 
                 if severe_complexity:
 
@@ -362,10 +287,6 @@ if uploaded_file is not None:
 
                     final_risk_level = "HIGH"
 
-
-                # MEDIUM
-                # Moderate AI probability OR moderate structural risk
-
                 elif ai_probability >= 0.30:
 
                     final_risk_level = "MEDIUM"
@@ -378,13 +299,9 @@ if uploaded_file is not None:
 
                     final_risk_level = "MEDIUM"
 
-
-                # LOW
-
                 else:
 
                     final_risk_level = "LOW"
-
 
         # ========================================================
         # ERROR HANDLING
