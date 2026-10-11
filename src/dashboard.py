@@ -2,14 +2,12 @@ import os
 import sys
 from pathlib import Path
 
-
 # ============================================================
 # PROJECT ROOT
 # ============================================================
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-# Make project root available to Python
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -28,7 +26,19 @@ import streamlit as st
 # ============================================================
 
 from src.analysis.metric_extractor import extract_metrics
-from src.risk.risk_engine import analyze_risks
+
+from src.risk.risk_engine import (
+    analyze_risks,
+    calculate_final_risk
+)
+
+from src.recommendations.code_recommendation import (
+    analyze_source_code
+)
+
+from src.recommendations.java_recommendation import (
+    analyze_java_source_code
+)
 
 
 # ============================================================
@@ -36,9 +46,76 @@ from src.risk.risk_engine import analyze_risks
 # ============================================================
 
 st.set_page_config(
-    page_title="AI Software Quality Intelligence",
+    page_title="AI-Driven Software Quality Assurance and Defect Intelligence Platform",
     page_icon="🤖",
     layout="wide"
+)
+
+
+# ============================================================
+# CUSTOM CSS
+# ============================================================
+
+st.markdown(
+    """
+    <style>
+
+    .main-title {
+        font-size: 42px;
+        font-weight: 700;
+        margin-bottom: 5px;
+    }
+
+    .subtitle {
+        font-size: 18px;
+        color: #666;
+        margin-bottom: 25px;
+    }
+
+    .section-title {
+        font-size: 28px;
+        font-weight: 650;
+        margin-top: 25px;
+    }
+
+    .language-box {
+        padding: 18px;
+        border-radius: 12px;
+        border: 1px solid #ddd;
+        margin-bottom: 20px;
+    }
+
+    .risk-high {
+        padding: 20px;
+        border-radius: 12px;
+        border: 2px solid #ff4b4b;
+        background-color: #fff5f5;
+    }
+
+    .risk-medium {
+        padding: 20px;
+        border-radius: 12px;
+        border: 2px solid #ffa500;
+        background-color: #fffaf0;
+    }
+
+    .risk-low {
+        padding: 20px;
+        border-radius: 12px;
+        border: 2px solid #21c354;
+        background-color: #f3fff5;
+    }
+
+    .recommendation-box {
+        padding: 15px;
+        border-radius: 10px;
+        border: 1px solid #ddd;
+        margin-bottom: 12px;
+    }
+
+    </style>
+    """,
+    unsafe_allow_html=True
 )
 
 
@@ -61,7 +138,7 @@ MODEL_PATH = (
 
 
 # ============================================================
-# LOAD ANALYSIS DATA
+# LOAD KC1 ANALYSIS DATA
 # ============================================================
 
 try:
@@ -78,47 +155,108 @@ except Exception as error:
 
 
 # ============================================================
-# TITLE
+# HEADER
 # ============================================================
 
-st.title(
-    "🤖 AI-Powered Software Quality Intelligence"
+st.markdown(
+    '<div class="main-title">🤖 AI-Driven Software Quality Assurance and Defect Intelligence Platform</div>',
+    unsafe_allow_html=True
 )
+
+st.markdown(
+    """
+    <div class="subtitle">
+    AI-driven software quality assurance, defect prediction,
+    risk assessment, and automated quality intelligence.
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+
+# ============================================================
+# LANGUAGE SELECTION
+# ============================================================
+
+st.header("🌐 Select Programming Language")
 
 st.write(
-    "AI-based software defect prediction and risk analysis "
-    "using XGBoost."
+    "Choose the programming language of the source code "
+    "you want to analyze."
+)
+
+language = st.selectbox(
+    "Programming Language",
+    [
+        "Python",
+        "Java",
+        "C"
+    ]
 )
 
 
 # ============================================================
-# SOURCE CODE ANALYSIS
+# LANGUAGE INFORMATION
 # ============================================================
 
-st.header(
-    "📁 Analyze Your Software"
-)
+if language == "Python":
+
+    st.success(
+        "🐍 Python analysis is fully supported."
+    )
+
+    allowed_extensions = ["py"]
+    upload_label = "Upload Python Source Code"
+
+elif language == "Java":
+
+    st.info(
+        "☕ Java analysis is supported. "
+        "Java code is converted into KC1-compatible "
+        "software metrics before prediction."
+    )
+
+    allowed_extensions = ["java"]
+    upload_label = "Upload Java Source Code"
+
+else:
+
+    st.warning(
+        "⚙️ C analysis will be enabled in Phase 4."
+    )
+
+    allowed_extensions = ["c"]
+    upload_label = "Upload C Source Code"
+
+
+# ============================================================
+# ANALYZE SOFTWARE
+# ============================================================
+
+st.header("📁 Analyze Your Software")
 
 st.write(
-    "Upload a Python source-code file and the AI system will "
-    "automatically analyze its software metrics and estimate "
-    "defect risk."
+    "Upload your source code and the platform will analyze "
+    "software metrics and estimate quality risk."
 )
 
 
 uploaded_file = st.file_uploader(
-    "Upload Python Source Code",
-    type=["py"],
-    help="Upload a Python (.py) source-code file."
+    upload_label,
+    type=allowed_extensions,
+    help=f"Upload a {language} source-code file."
 )
 
+
+# ============================================================
+# UPLOADED FILE
+# ============================================================
 
 if uploaded_file is not None:
 
     st.success(
         f"File uploaded successfully: {uploaded_file.name}"
     )
-
 
     # ========================================================
     # SAVE UPLOADED FILE
@@ -140,7 +278,10 @@ if uploaded_file is not None:
         / uploaded_file.name
     )
 
-    with open(uploaded_path, "wb") as file:
+    with open(
+        uploaded_path,
+        "wb"
+    ) as file:
 
         file.write(
             uploaded_file.getbuffer()
@@ -153,28 +294,91 @@ if uploaded_file is not None:
 
     if st.button(
         "🔍 Analyze Software",
-        type="primary"
+        type="primary",
+        use_container_width=True
     ):
 
         try:
 
             with st.spinner(
-                "Analyzing source code..."
+                f"Analyzing your {language} source code..."
             ):
 
                 # =================================================
-                # EXTRACT SOFTWARE METRICS
+                # METRIC EXTRACTION
                 # =================================================
 
-                metrics = extract_metrics(
-                    uploaded_path
+                if language == "Python":
+
+                    metrics = extract_metrics(
+                        uploaded_path
+                    )
+
+                elif language == "Java":
+
+                    from src.analysis.java_metric_extractor import (
+                        extract_java_metrics
+                    )
+
+                    metrics = extract_java_metrics(
+                        uploaded_path
+                    )
+
+                else:
+
+                    st.warning(
+                        "C metric extraction will be implemented "
+                        "in Phase 4."
+                    )
+
+                    st.stop()
+
+
+                # =================================================
+                # SOURCE-CODE RECOMMENDATIONS
+                # =================================================
+
+                if language == "Python":
+
+                    source_analysis = analyze_source_code(
+                        uploaded_path
+                    )
+
+                elif language == "Java":
+
+                    source_analysis = analyze_java_source_code(
+                        uploaded_path
+                    )
+
+                else:
+
+                    source_analysis = {
+                        "problems": [],
+                        "summary": {
+                            "high": 0,
+                            "medium": 0,
+                            "low": 0
+                        }
+                    }
+
+
+                source_problems = (
+                    source_analysis.get(
+                        "problems",
+                        []
+                    )
                 )
-                
-                # =================================================
-                # RISK EXPLANATION ENGINE
-                # =================================================
 
-                risk_analysis = analyze_risks(metrics)
+                source_summary = (
+                    source_analysis.get(
+                        "summary",
+                        {
+                            "high": 0,
+                            "medium": 0,
+                            "low": 0
+                        }
+                    )
+                )
 
 
                 # =================================================
@@ -187,7 +391,7 @@ if uploaded_file is not None:
 
 
                 # =================================================
-                # LOAD TRAINED XGBOOST MODEL
+                # LOAD XGBOOST MODEL
                 # =================================================
 
                 if not MODEL_PATH.exists():
@@ -198,7 +402,6 @@ if uploaded_file is not None:
 
                     st.stop()
 
-
                 model = joblib.load(
                     MODEL_PATH
                 )
@@ -208,13 +411,13 @@ if uploaded_file is not None:
                 # XGBOOST PREDICTION
                 # =================================================
 
-                ai_probability = (
+                ai_probability = float(
                     model.predict_proba(X)[0][1]
                 )
 
 
                 # =================================================
-                # XGBOOST PREDICTION CLASS
+                # AI PREDICTION CLASS
                 # =================================================
 
                 ai_prediction = int(
@@ -235,77 +438,50 @@ if uploaded_file is not None:
                 halstead_volume = metrics["v"]
 
 
-               # =================================================
-                # BACKEND RISK ANALYSIS
+                # =================================================
+                # EXISTING RISK ENGINE
                 # =================================================
 
                 risk_analysis = analyze_risks(
-                    {
-                        "v(g)": complexity,
-                        "branchCount": branch_count,
-                        "loc": loc,
-                        "v": halstead_volume
-                    }
+                    metrics
                 )
 
-                detected_risks = risk_analysis["detected_risks"]
+                detected_risks = (
+                    risk_analysis["detected_risks"]
+                )
 
-                recommended_actions = risk_analysis["recommended_actions"]
+                recommended_actions = (
+                    risk_analysis["recommended_actions"]
+                )
 
-                code_risk_score = risk_analysis["code_risk_score"]
-
-
-                # =================================================
-                # HYBRID AI + CODE QUALITY RISK
-                # =================================================
-
-                hybrid_score = (
-                    (ai_probability * 0.60)
-                    + (code_risk_score * 0.40)
+                code_risk_score = float(
+                    risk_analysis["code_risk_score"]
                 )
 
 
                 # =================================================
-                # FINAL RISK CLASSIFICATION
+                # HYBRID RISK
                 # =================================================
+
+                final_risk_analysis = calculate_final_risk(
+                    ai_probability,
+                    code_risk_score,
+                    complexity,
+                    branch_count
+                )
+
+                hybrid_score = float(
+                    final_risk_analysis["hybrid_score"]
+                )
 
                 severe_complexity = (
-                    complexity >= 10
-                    and branch_count >= 8
+                    final_risk_analysis["severe_complexity"]
                 )
 
+                final_risk_level = (
+                    final_risk_analysis["final_risk_level"]
+                )
 
-                if severe_complexity:
-
-                    final_risk_level = "HIGH"
-
-                elif ai_probability >= 0.70:
-
-                    final_risk_level = "HIGH"
-
-                elif hybrid_score >= 0.50:
-
-                    final_risk_level = "HIGH"
-
-                elif ai_probability >= 0.30:
-
-                    final_risk_level = "MEDIUM"
-
-                elif hybrid_score >= 0.30:
-
-                    final_risk_level = "MEDIUM"
-
-                elif code_risk_score >= 0.40:
-
-                    final_risk_level = "MEDIUM"
-
-                else:
-
-                    final_risk_level = "LOW"
-
-        # ========================================================
-        # ERROR HANDLING
-        # ========================================================
 
         except Exception as error:
 
@@ -322,336 +498,615 @@ if uploaded_file is not None:
 
         st.divider()
 
-        st.subheader(
-            "📊 Software Quality Report"
+        st.header("📊 Software Quality Report")
+
+        st.write(
+            f"**Language:** {language}"
         )
 
         st.write(
-            f"**Analyzed File:** `{uploaded_file.name}`"
+            f"**Analyzed file:** `{uploaded_file.name}`"
         )
 
 
         # ========================================================
-        # CODE METRICS
+        # OVERALL RESULT
         # ========================================================
 
-        st.markdown(
-            "### 📐 Code Metrics"
-        )
+        st.subheader("🚦 Overall Result")
 
 
-        metric_col1, metric_col2, metric_col3 = (
+        if final_risk_level == "HIGH":
+
+            st.error(
+                f"""
+                🔴 **HIGH RISK**
+
+                **Overall Risk Score: {hybrid_score:.2%}**
+
+                This code has important quality problems.
+                Fix the main problems before adding major
+                new features.
+                """
+            )
+
+
+        elif final_risk_level == "MEDIUM":
+
+            st.warning(
+                f"""
+                🟠 **MEDIUM RISK**
+
+                **Overall Risk Score: {hybrid_score:.2%}**
+
+                This code has some quality problems.
+                Review and improve the important areas
+                before making major changes.
+                """
+            )
+
+
+        else:
+
+            st.success(
+                f"""
+                🟢 **LOW RISK**
+
+                **Overall Risk Score: {hybrid_score:.2%}**
+
+                This code currently shows relatively low
+                risk. Continue normal testing and monitoring.
+                """
+            )
+
+
+        # ========================================================
+        # QUICK OVERVIEW
+        # ========================================================
+
+        st.subheader("🎯 Quick Overview")
+
+        overview_col1, overview_col2, overview_col3 = (
             st.columns(3)
+        )
+
+
+        with overview_col1:
+
+            st.metric(
+                "🤖 AI Defect Chance",
+                f"{ai_probability:.2%}"
+            )
+
+            if ai_probability >= 0.70:
+
+                st.error(
+                    "🔴 High chance of defects."
+                )
+
+            elif ai_probability >= 0.40:
+
+                st.warning(
+                    "🟠 Medium chance of defects."
+                )
+
+            else:
+
+                st.success(
+                    "🟢 Low chance of defects."
+                )
+
+
+        with overview_col2:
+
+            st.metric(
+                "🧠 Code Quality Risk",
+                f"{code_risk_score:.2%}"
+            )
+
+            if code_risk_score >= 0.70:
+
+                st.error(
+                    "🔴 The code structure has serious problems."
+                )
+
+            elif code_risk_score >= 0.40:
+
+                st.warning(
+                    "🟠 The code structure needs improvement."
+                )
+
+            else:
+
+                st.success(
+                    "🟢 The code structure looks manageable."
+                )
+
+
+        with overview_col3:
+
+            st.metric(
+                "🎯 Overall Risk",
+                final_risk_level
+            )
+
+            if final_risk_level == "HIGH":
+
+                st.error(
+                    "🔴 Action should be taken soon."
+                )
+
+            elif final_risk_level == "MEDIUM":
+
+                st.warning(
+                    "🟠 Review and improve the code."
+                )
+
+            else:
+
+                st.success(
+                    "🟢 Continue normal testing."
+                )
+
+
+        # ========================================================
+        # AI PREDICTION
+        # ========================================================
+
+        prediction_text = (
+            "DEFECTIVE"
+            if ai_prediction == 1
+            else "NON-DEFECTIVE"
+        )
+
+        st.write(
+            f"🤖 **AI Prediction:** `{prediction_text}`"
+        )
+
+
+        # ========================================================
+        # LANGUAGE INFORMATION
+        # ========================================================
+
+        if language == "Python":
+
+            st.info(
+                "🐍 Python source code was analyzed using "
+                "Python software metrics and the trained XGBoost model."
+            )
+
+        elif language == "Java":
+
+            st.info(
+                "☕ Java source code was converted into "
+                "KC1-compatible software metrics and analyzed "
+                "using the existing XGBoost model."
+            )
+
+
+        # ========================================================
+        # WHY AI AND CODE RESULTS DIFFER
+        # ========================================================
+
+        with st.expander(
+            "🔎 Why are the AI result and code result different?"
+        ):
+
+            st.markdown(
+                f"""
+                **🤖 AI result**
+
+                The AI model looks at patterns learned from
+                the KC1 software dataset.
+
+                It estimates a **{ai_probability:.2%}**
+                chance that the code may contain defects.
+
+
+                **🧠 Code result**
+
+                The code-quality analysis looks directly at
+                the uploaded source code.
+
+                It found a **{code_risk_score:.2%}**
+                structural risk.
+
+
+                **📌 Your code has**
+
+                - **{complexity}** code-complexity points
+                - **{branch_count}** decision points
+                - **{loc}** lines of code
+
+
+                **🎯 Final result**
+
+                The system combines the AI prediction with
+                the code-quality result to produce the final
+                **{final_risk_level} RISK** assessment.
+                """
+            )
+
+
+        # ========================================================
+        # UNDERSTANDING YOUR CODE
+        # ========================================================
+
+        st.subheader("📐 Understanding Your Code")
+
+        st.write(
+            "These numbers help explain why your code "
+            "received its risk score."
+        )
+
+        metric_col1, metric_col2, metric_col3, metric_col4 = (
+            st.columns(4)
         )
 
 
         with metric_col1:
 
             st.metric(
-                "Lines of Code",
-                metrics["loc"]
+                "📄 Code Size",
+                f"{loc} lines"
             )
 
-            st.metric(
-                "Cyclomatic Complexity",
-                metrics["v(g)"]
+            st.caption(
+                "Number of lines in this file."
             )
 
 
         with metric_col2:
 
             st.metric(
-                "Branch Count",
-                metrics["branchCount"]
+                "🔀 Code Complexity",
+                complexity
             )
 
-            st.metric(
-                "Total Operators",
-                metrics["total_Op"]
+            st.caption(
+                "Shows how many different paths "
+                "the code can take."
             )
 
 
         with metric_col3:
 
             st.metric(
-                "Total Operands",
-                metrics["total_Opnd"]
+                "🔀 Decision Points",
+                branch_count
             )
+
+            st.caption(
+                "Places where the code makes decisions."
+            )
+
+
+        with metric_col4:
 
             st.metric(
-                "Halstead Volume",
-                f"{metrics['v']:.2f}"
+                "🧩 Code Complexity & Size",
+                f"{halstead_volume:.2f}"
+            )
+
+            st.caption(
+                "Shows how large and complicated "
+                "the code structure is."
             )
 
 
         # ========================================================
-        # AI ASSESSMENT
+        # RISK SCORE INDICATORS
         # ========================================================
 
-        st.markdown(
-            "### 🤖 AI Assessment"
+        st.subheader("📊 Risk Score Indicators")
+
+        st.write(
+            "These scores show how the AI prediction and "
+            "code-quality checks contribute to the final result."
         )
 
-
-        result_col1, result_col2, result_col3 = (
+        score_col1, score_col2, score_col3 = (
             st.columns(3)
         )
 
 
-        with result_col1:
+        with score_col1:
+
+            st.write("**🤖 AI Defect Chance**")
 
             st.metric(
-                "XGBoost Defect Probability",
+                "AI Score",
                 f"{ai_probability:.2%}"
             )
 
-
-        with result_col2:
-
-            prediction_text = (
-
-                "DEFECTIVE"
-
-                if ai_prediction == 1
-
-                else "NON-DEFECTIVE"
-
-            )
-
-            st.metric(
-                "AI Prediction",
-                prediction_text
+            st.progress(
+                min(ai_probability, 1.0)
             )
 
 
-        with result_col3:
+        with score_col2:
+
+            st.write("**🧠 Code Quality Risk**")
 
             st.metric(
-                "Final Risk Level",
-                final_risk_level
+                "Code Score",
+                f"{code_risk_score:.2%}"
+            )
+
+            st.progress(
+                min(code_risk_score, 1.0)
+            )
+
+
+        with score_col3:
+
+            st.write("**🎯 Overall Risk Score**")
+
+            st.metric(
+                "Final Score",
+                f"{hybrid_score:.2%}"
+            )
+
+            st.progress(
+                min(hybrid_score, 1.0)
             )
 
 
         # ========================================================
-        # CODE QUALITY RISK
+        # WHAT NEEDS ATTENTION
         # ========================================================
 
-        st.markdown(
-            "### 🧠 Code Quality Risk Analysis"
+        st.subheader("🎯 What Needs Attention?")
+
+
+        if complexity >= 20:
+
+            primary_concern = "🔀 Too Many Decisions"
+
+        elif branch_count >= 15:
+
+            primary_concern = "🔀 Too Many Decisions"
+
+        elif code_risk_score >= 0.70:
+
+            primary_concern = "🧠 Code Structure"
+
+        else:
+
+            primary_concern = "📋 General Quality"
+
+
+        if final_risk_level == "HIGH":
+
+            recommended_response = "Refactor + Test"
+
+        elif final_risk_level == "MEDIUM":
+
+            recommended_response = "Review + Test"
+
+        else:
+
+            recommended_response = "Monitor"
+
+
+        priority_col1, priority_col2, priority_col3 = (
+            st.columns(3)
         )
+
+
+        with priority_col1:
+
+            st.metric(
+                "Main Concern",
+                primary_concern
+            )
+
+
+        with priority_col2:
+
+            st.metric(
+                "What To Do",
+                recommended_response
+            )
+
+
+        with priority_col3:
+
+            st.metric(
+                "⚠️ Very Complex?",
+                "YES"
+                if severe_complexity
+                else "NO"
+            )
+
+
+        # ========================================================
+        # SOURCE-CODE RECOMMENDATIONS
+        # ========================================================
+
+        st.subheader(
+            f"💻 {language} Source-Code Recommendations"
+        )
+
+        st.write(
+            "These recommendations are generated from "
+            "patterns detected directly in the uploaded "
+            f"{language} source code."
+        )
+
+
+        # ========================================================
+        # RECOMMENDATION SUMMARY
+        # ========================================================
+
+        source_col1, source_col2, source_col3 = (
+            st.columns(3)
+        )
+
+
+        with source_col1:
+
+            st.metric(
+                "🔴 High",
+                source_summary.get(
+                    "high",
+                    0
+                )
+            )
+
+
+        with source_col2:
+
+            st.metric(
+                "🟠 Medium",
+                source_summary.get(
+                    "medium",
+                    0
+                )
+            )
+
+
+        with source_col3:
+
+            st.metric(
+                "🟡 Low",
+                source_summary.get(
+                    "low",
+                    0
+                )
+            )
+
+
+        # ========================================================
+        # SHOW SOURCE-CODE PROBLEMS
+        # ========================================================
+
+        if source_problems:
+
+            for index, problem in enumerate(
+                source_problems,
+                start=1
+            ):
+
+                severity = problem.get(
+                    "severity",
+                    "LOW"
+                )
+
+
+                if severity == "HIGH":
+
+                    icon = "🔴"
+
+                elif severity == "MEDIUM":
+
+                    icon = "🟠"
+
+                elif severity == "LOW":
+
+                    icon = "🟡"
+
+                else:
+
+                    icon = "🟢"
+
+
+                title = problem.get(
+                    "title",
+                    "Code Quality Issue"
+                )
+
+                value = problem.get(
+                    "value",
+                    "Detected"
+                )
+
+                why = problem.get(
+                    "why",
+                    "This pattern may affect code quality."
+                )
+
+                solution = problem.get(
+                    "solution",
+                    "Review and improve this part of the code."
+                )
+
+
+                with st.expander(
+                    f"{icon} {title}"
+                ):
+
+                    st.write(
+                        f"**Found in your code:** `{value}`"
+                    )
+
+                    st.write(
+                        f"**Why this matters:** {why}"
+                    )
+
+                    st.success(
+                        f"💡 **What you can do:** {solution}"
+                    )
+
+
+        else:
+
+            st.success(
+                f"🟢 No specific {language} source-code "
+                "problems were detected."
+            )
+
+
+        # ========================================================
+        # CODE QUALITY SUMMARY
+        # ========================================================
+
+        st.subheader("🧠 Code Quality Summary")
 
 
         if code_risk_score >= 0.70:
 
             st.error(
-                "🔴 HIGH CODE QUALITY RISK — Multiple software "
-                "metrics indicate significantly elevated complexity."
+                """
+                🔴 **High Code Quality Risk**
+
+                Several measurements show that this code
+                may become difficult to test, understand,
+                or maintain.
+                """
             )
+
 
         elif code_risk_score >= 0.40:
 
             st.warning(
-                "🟠 MEDIUM CODE QUALITY RISK — The module shows "
-                "moderate complexity indicators that should be reviewed."
+                """
+                🟠 **Medium Code Quality Risk**
+
+                Some measurements show areas that should
+                be reviewed.
+                """
             )
+
 
         else:
 
             st.success(
-                "🟢 LOW CODE QUALITY RISK — The extracted software "
-                "metrics indicate relatively manageable complexity."
+                """
+                🟢 **Low Code Quality Risk**
+
+                The code currently shows manageable
+                structural complexity.
+                """
             )
 
 
         # ========================================================
-        # DETECTED RISKS
+        # QUALITY CHECKS
         # ========================================================
 
-        st.markdown(
-            "### 🚨 Detected Risks"
-        )
+        st.subheader("🚨 Quality Checks")
 
-
-        detected_risks = []
-
-
-        # ========================================================
-        # RISK 1 — CYCLOMATIC COMPLEXITY
-        # ========================================================
-
-        if complexity >= 10:
-
-            detected_risks.append(
-                {
-                    "title": "High Cyclomatic Complexity",
-                    "value": f"{complexity}",
-                    "severity": "HIGH",
-                    "why": (
-                        "The module contains many possible execution "
-                        "paths. This increases testing difficulty and "
-                        "can make logic errors harder to detect."
-                    ),
-                    "solution": (
-                        "Split large functions into smaller functions, "
-                        "reduce nested conditions, simplify control flow, "
-                        "and add unit tests for important execution paths."
-                    )
-                }
-            )
-
-        elif complexity >= 7:
-
-            detected_risks.append(
-                {
-                    "title": "Moderate Cyclomatic Complexity",
-                    "value": f"{complexity}",
-                    "severity": "MEDIUM",
-                    "why": (
-                        "The module has a moderate number of execution "
-                        "paths. Additional testing may be required to "
-                        "cover important control-flow paths."
-                    ),
-                    "solution": (
-                        "Consider simplifying complex conditions, "
-                        "extracting helper functions, and adding tests "
-                        "for major branches."
-                    )
-                }
-            )
-
-
-        # ========================================================
-        # RISK 2 — BRANCH COUNT
-        # ========================================================
-
-        if branch_count >= 10:
-
-            detected_risks.append(
-                {
-                    "title": "High Branch Count",
-                    "value": f"{branch_count}",
-                    "severity": "HIGH",
-                    "why": (
-                        "The module contains many decision points. "
-                        "More branches create additional execution "
-                        "paths and increase the chance of missed "
-                        "edge cases."
-                    ),
-                    "solution": (
-                        "Reduce nested if/elif structures, separate "
-                        "decision logic into smaller functions, "
-                        "simplify conditions, and create branch-specific tests."
-                    )
-                }
-            )
-
-        elif branch_count >= 7:
-
-            detected_risks.append(
-                {
-                    "title": "Moderate Branch Count",
-                    "value": f"{branch_count}",
-                    "severity": "MEDIUM",
-                    "why": (
-                        "The module contains several decision points, "
-                        "which increases the testing effort required."
-                    ),
-                    "solution": (
-                        "Review complex conditional logic and consider "
-                        "extracting decision-making code into smaller functions."
-                    )
-                }
-            )
-
-
-        # ========================================================
-        # RISK 3 — LINES OF CODE
-        # ========================================================
-
-        if loc >= 200:
-
-            detected_risks.append(
-                {
-                    "title": "Large Module Size",
-                    "value": f"{loc} LOC",
-                    "severity": "HIGH",
-                    "why": (
-                        "Large modules can become difficult to understand, "
-                        "test, maintain, and modify safely."
-                    ),
-                    "solution": (
-                        "Split the module into smaller functions or classes, "
-                        "apply the single-responsibility principle, and "
-                        "remove duplicated or unnecessary code."
-                    )
-                }
-            )
-
-        elif loc >= 100:
-
-            detected_risks.append(
-                {
-                    "title": "Moderate Module Size",
-                    "value": f"{loc} LOC",
-                    "severity": "MEDIUM",
-                    "why": (
-                        "The module is relatively large and may become "
-                        "harder to maintain as additional functionality is added."
-                    ),
-                    "solution": (
-                        "Consider separating independent responsibilities "
-                        "into smaller functions or modules."
-                    )
-                }
-            )
-
-
-        # ========================================================
-        # RISK 4 — HALSTEAD VOLUME
-        # ========================================================
-
-        if halstead_volume >= 1000:
-
-            detected_risks.append(
-                {
-                    "title": "Very High Halstead Volume",
-                    "value": f"{halstead_volume:.2f}",
-                    "severity": "HIGH",
-                    "why": (
-                        "The implementation contains a large amount of "
-                        "operator and operand information, indicating "
-                        "higher implementation complexity."
-                    ),
-                    "solution": (
-                        "Simplify complicated expressions, break large "
-                        "calculations into smaller functions, and reduce "
-                        "unnecessary operators and operands."
-                    )
-                }
-            )
-
-        elif halstead_volume >= 500:
-
-            detected_risks.append(
-                {
-                    "title": "High Halstead Volume",
-                    "value": f"{halstead_volume:.2f}",
-                    "severity": "MEDIUM",
-                    "why": (
-                        "The implementation has relatively high structural "
-                        "and expression complexity."
-                    ),
-                    "solution": (
-                        "Break complicated calculations into smaller "
-                        "functions and improve code readability."
-                    )
-                }
-            )
-
-
-        # ========================================================
-        # DISPLAY DETECTED RISKS
-        # ========================================================
 
         if detected_risks:
 
@@ -660,200 +1115,99 @@ if uploaded_file is not None:
                 start=1
             ):
 
-                if risk["severity"] == "HIGH":
+                severity = risk["severity"]
 
-                    st.error(
-                        f"🔴 Risk {index}: "
-                        f"{risk['title']} — "
-                        f"Value: {risk['value']}"
-                    )
+
+                if severity == "HIGH":
+
+                    icon = "🔴"
+
+                elif severity == "MEDIUM":
+
+                    icon = "🟠"
 
                 else:
 
-                    st.warning(
-                        f"🟠 Risk {index}: "
-                        f"{risk['title']} — "
-                        f"Value: {risk['value']}"
+                    icon = "🟡"
+
+
+                with st.expander(
+                    f"{icon} {risk['risk']}"
+                ):
+
+                    st.write(
+                        f"**Measured Value:** `{risk['value']}`"
                     )
 
-                st.write(
-                    f"**Why it matters:** "
-                    f"{risk['why']}"
-                )
+                    st.write(
+                        f"**Why this matters:** {risk['why']}"
+                    )
 
-                st.info(
-                    f"💡 **Recommended Solution:** "
-                    f"{risk['solution']}"
-                )
+                    st.info(
+                        f"💡 **How to improve it:** "
+                        f"{risk['solution']}"
+                    )
+
 
         else:
 
             st.success(
-                "🟢 No significant structural risks were "
-                "detected from the configured quality thresholds."
+                "🟢 No major quality problems were "
+                "detected by the configured quality checks."
             )
 
 
         # ========================================================
-        # RECOMMENDED ACTIONS
+        # RISK ENGINE RECOMMENDED ACTIONS
         # ========================================================
 
-        st.markdown(
-            "### 🛠 Recommended Actions"
+        st.subheader(
+            "🛠 Recommended Improvements"
         )
 
 
-        recommended_actions = []
-
-
-        # ========================================================
-        # PRIORITY 1 — COMPLEXITY
-        # ========================================================
-
-        if complexity >= 10:
-
-            recommended_actions.append(
-                (
-                    "🔴 Priority 1",
-                    "Reduce cyclomatic complexity",
-                    (
-                        "Refactor highly complex control-flow logic "
-                        "into smaller and easier-to-test functions."
-                    )
-                )
-            )
-
-
-        # ========================================================
-        # PRIORITY 2 — BRANCHING
-        # ========================================================
-
-        if branch_count >= 10:
-
-            recommended_actions.append(
-                (
-                    "🔴 Priority 2",
-                    "Reduce excessive branching",
-                    (
-                        "Simplify nested conditions and separate "
-                        "decision logic into smaller components."
-                    )
-                )
-            )
-
-
-        # ========================================================
-        # PRIORITY 3 — MODULE SIZE
-        # ========================================================
-
-        if loc >= 100:
-
-            recommended_actions.append(
-                (
-                    "🟠 Priority 3",
-                    "Break down large modules",
-                    (
-                        "Separate large responsibilities into smaller "
-                        "functions or modules to improve maintainability."
-                    )
-                )
-            )
-
-
-        # ========================================================
-        # PRIORITY 4 — HALSTEAD COMPLEXITY
-        # ========================================================
-
-        if halstead_volume >= 500:
-
-            recommended_actions.append(
-                (
-                    "🟠 Priority 4",
-                    "Simplify implementation",
-                    (
-                        "Break complicated expressions and calculations "
-                        "into smaller, readable components."
-                    )
-                )
-            )
-
-
-        # ========================================================
-        # PRIORITY 5 — TESTING
-        # ========================================================
-
-        if final_risk_level in ["HIGH", "MEDIUM"]:
-
-            recommended_actions.append(
-                (
-                    "🟡 Priority 5",
-                    "Increase test coverage",
-                    (
-                        "Add unit and branch-specific tests to cover "
-                        "the additional execution paths identified "
-                        "by the quality analysis."
-                    )
-                )
-            )
-
-
-        # ========================================================
-        # DISPLAY ACTIONS
-        # ========================================================
-
         if recommended_actions:
 
-            for priority, action, explanation in recommended_actions:
+            for action in recommended_actions:
+
+                priority = action["priority"]
+
+                severity = action["severity"]
+
+                action_name = action["action"]
+
+                description = action["description"]
+
+
+                if severity == "HIGH":
+
+                    priority_icon = "🔴"
+
+                elif severity == "MEDIUM":
+
+                    priority_icon = "🟠"
+
+                else:
+
+                    priority_icon = "🟡"
+
 
                 st.write(
-                    f"**{priority} — {action}**"
+                    f"**{priority_icon} Step {priority} — "
+                    f"{action_name}**"
                 )
 
-                st.write(
-                    explanation
+                st.caption(
+                    description
                 )
 
                 st.divider()
 
-        else:
-
-            st.success(
-                "🟢 No immediate remediation actions are required. "
-                "Continue normal testing and code-quality monitoring."
-            )
-
-
-        # ========================================================
-        # FINAL RISK ANALYSIS
-        # ========================================================
-
-        st.markdown(
-            "### 🚨 Final Risk Assessment"
-        )
-
-
-        if final_risk_level == "HIGH":
-
-            st.error(
-                "🔴 HIGH RISK — The combined assessment indicates "
-                "that this module should receive priority for "
-                "code review, additional testing, and refactoring."
-            )
-
-        elif final_risk_level == "MEDIUM":
-
-            st.warning(
-                "🟠 MEDIUM RISK — The combined assessment indicates "
-                "that additional testing and code review should "
-                "be considered."
-            )
 
         else:
 
             st.success(
-                "🟢 LOW RISK — The combined assessment indicates "
-                "relatively low software quality risk. Continue "
-                "normal testing and monitoring."
+                "🟢 No immediate improvements are required."
             )
 
 
@@ -861,158 +1215,170 @@ if uploaded_file is not None:
         # AI RECOMMENDATION
         # ========================================================
 
-        st.markdown(
-            "### 💡 AI Recommendation"
+        st.subheader(
+            "💡 AI Recommendation"
         )
 
 
         if final_risk_level == "HIGH":
 
             st.error(
-                "Prioritize this module for code review and "
-                "additional testing. The code contains significant "
-                "complexity or branching that may make defects "
-                "harder to detect and maintain."
+                """
+                🔴 **Give this code attention first.**
+
+                Review the complicated parts, simplify
+                the decision-making logic, and add tests
+                before continuing with major changes.
+                """
             )
+
 
         elif final_risk_level == "MEDIUM":
 
             st.warning(
-                "Consider additional testing and code review, "
-                "particularly around complex control-flow sections "
-                "and modules with many branches."
+                """
+                🟠 **Review this code before making major changes.**
+
+                Focus on the areas identified above and
+                add tests where needed.
+                """
             )
+
 
         else:
 
             st.success(
-                "The module currently shows relatively low "
-                "software-quality risk. Continue normal testing "
-                "and monitoring."
+                """
+                🟢 **This code currently looks manageable.**
+
+                Continue normal testing and code review.
+                """
             )
 
 
         # ========================================================
-        # RISK DETAILS
+        # TECHNICAL DETAILS
         # ========================================================
 
         with st.expander(
-            "🔎 View Risk Assessment Details"
+            "🔎 View Technical Details"
         ):
 
-            st.write(
-                f"**XGBoost Defect Probability:** "
-                f"{ai_probability:.2%}"
+            detail_col1, detail_col2 = (
+                st.columns(2)
             )
 
-            st.write(
-                f"**Code Quality Risk Score:** "
-                f"{code_risk_score:.2%}"
-            )
 
-            st.write(
-                f"**Hybrid Risk Score:** "
-                f"{hybrid_score:.2%}"
-            )
+            with detail_col1:
 
-            st.write(
-                f"**Severe Complexity Condition:** "
-                f"{'YES' if severe_complexity else 'NO'}"
-            )
+                st.write(
+                    f"**XGBoost Defect Probability:** "
+                    f"{ai_probability:.2%}"
+                )
 
-            st.write(
-                f"**Cyclomatic Complexity:** "
-                f"{complexity}"
-            )
+                st.write(
+                    f"**Code Quality Risk:** "
+                    f"{code_risk_score:.2%}"
+                )
 
-            st.write(
-                f"**Branch Count:** "
-                f"{branch_count}"
-            )
+                st.write(
+                    f"**Hybrid Risk Score:** "
+                    f"{hybrid_score:.2%}"
+                )
 
-            st.write(
-                f"**Lines of Code:** "
-                f"{loc}"
-            )
+                st.write(
+                    f"**Final Risk Level:** "
+                    f"{final_risk_level}"
+                )
 
-            st.write(
-                f"**Halstead Volume:** "
-                f"{halstead_volume:.2f}"
-            )
+                st.write(
+                    f"**Severe Complexity:** "
+                    f"{'YES' if severe_complexity else 'NO'}"
+                )
+
+
+            with detail_col2:
+
+                st.write(
+                    f"**Programming Language:** "
+                    f"{language}"
+                )
+
+                st.write(
+                    f"**Cyclomatic Complexity:** "
+                    f"{complexity}"
+                )
+
+                st.write(
+                    f"**Branch Count:** "
+                    f"{branch_count}"
+                )
+
+                st.write(
+                    f"**Lines of Code:** "
+                    f"{loc}"
+                )
+
+                st.write(
+                    f"**Halstead Volume:** "
+                    f"{halstead_volume:.2f}"
+                )
 
 
         # ========================================================
         # METRIC EXPLANATIONS
         # ========================================================
 
-        st.markdown(
-            "### 📖 What These Metrics Mean"
-        )
+        with st.expander(
+            "📖 What Do These Numbers Mean?"
+        ):
 
+            metric_info = pd.DataFrame(
+                {
+                    "Metric": [
+                        "Lines of Code",
+                        "Code Complexity",
+                        "Decision Points",
+                        "Total Operators",
+                        "Total Operands",
+                        "Code Complexity & Size"
+                    ],
 
-        metric_info = pd.DataFrame(
-            {
-                "Metric": [
+                    "Value": [
+                        metrics["loc"],
+                        metrics["v(g)"],
+                        metrics["branchCount"],
+                        metrics["total_Op"],
+                        metrics["total_Opnd"],
+                        metrics["v"]
+                    ],
 
-                    "Lines of Code",
+                    "Simple Explanation": [
+                        "Number of lines in the source code.",
 
-                    "Cyclomatic Complexity",
+                        "Shows how many different paths "
+                        "the program can take.",
 
-                    "Branch Count",
+                        "Shows how many places the code "
+                        "makes decisions.",
 
-                    "Total Operators",
+                        "Number of operations found in "
+                        "the source code.",
 
-                    "Total Operands",
+                        "Numbers, names, and other values "
+                        "used by the code.",
 
-                    "Halstead Volume"
+                        "Shows how large and complicated "
+                        "the code structure is."
+                    ]
+                }
+            )
 
-                ],
-
-                "Value": [
-
-                    metrics["loc"],
-
-                    metrics["v(g)"],
-
-                    metrics["branchCount"],
-
-                    metrics["total_Op"],
-
-                    metrics["total_Opnd"],
-
-                    metrics["v"]
-
-                ],
-
-                "Meaning": [
-
-                    "Approximate size of the source code.",
-
-                    "Measures the complexity of the "
-                    "program's control flow.",
-
-                    "Number of decision or branching "
-                    "points in the code.",
-
-                    "Number of operators detected "
-                    "in the source code.",
-
-                    "Number of operands detected "
-                    "in the source code.",
-
-                    "Measures the overall size and "
-                    "complexity of the code."
-
-                ]
-            }
-        )
-
-
-        st.dataframe(
-            metric_info,
-            use_container_width=True,
-            hide_index=True
-        )
+            st.dataframe(
+                metric_info,
+                use_container_width=True,
+                hide_index=True
+            )
 
 
         # ========================================================
@@ -1045,22 +1411,22 @@ st.divider()
 
 
 # ============================================================
-# MODEL & DATASET ANALYSIS
+# AI MODEL & KC1 DATASET
 # ============================================================
 
 st.header(
-    "📊 Model & Dataset Analysis"
+    "📊 AI Model & KC1 Dataset"
 )
 
 st.write(
-    "This section shows analysis of the KC1 dataset used to "
-    "develop and evaluate the software defect prediction model."
+    "This section shows how the AI model performs across "
+    "the KC1 software dataset used to train and evaluate it."
 )
 
 st.info(
     "The KC1 dataset contains 2,109 software modules. "
-    "The information below describes the dataset and the "
-    "risk predictions produced by our trained XGBoost model."
+    "The information below shows the risk predictions "
+    "generated by the trained XGBoost model."
 )
 
 
@@ -1071,7 +1437,6 @@ st.info(
 st.subheader(
     "📋 Dataset Summary"
 )
-
 
 total_modules = len(df)
 
@@ -1096,13 +1461,15 @@ predicted_defective = (
 # SUMMARY CARDS
 # ============================================================
 
-col1, col2, col3, col4 = st.columns(4)
+col1, col2, col3, col4 = (
+    st.columns(4)
+)
 
 
 with col1:
 
     st.metric(
-        "Software Modules",
+        "📦 Software Modules",
         total_modules
     )
 
@@ -1126,7 +1493,7 @@ with col3:
 with col4:
 
     st.metric(
-        "Predicted Defective",
+        "⚠️ Predicted Defective",
         predicted_defective
     )
 
@@ -1136,9 +1503,13 @@ with col4:
 # ============================================================
 
 st.subheader(
-    "📈 Predicted Risk Distribution"
+    "📈 Risk Distribution"
 )
 
+st.write(
+    "This chart shows how many KC1 modules fall into "
+    "each risk category."
+)
 
 risk_counts = pd.Series(
     {
@@ -1147,7 +1518,6 @@ risk_counts = pd.Series(
         "Low Risk": low_risk
     }
 )
-
 
 st.bar_chart(
     risk_counts
@@ -1159,14 +1529,13 @@ st.bar_chart(
 # ============================================================
 
 st.subheader(
-    "🚨 Highest-Risk KC1 Modules"
+    "🚨 Modules With Highest Risk"
 )
 
 st.write(
-    "These are the modules with the highest predicted "
-    "defect probabilities in the KC1 dataset."
+    "These modules have the highest AI-predicted chance "
+    "of containing defects."
 )
-
 
 top_risk = (
     df.sort_values(
@@ -1176,18 +1545,15 @@ top_risk = (
     .head(10)
 )
 
-
 display_columns = [
     "defect_probability",
     "prediction",
     "risk_level"
 ]
 
-
 table = top_risk[
     display_columns
 ].copy()
-
 
 table.insert(
     0,
@@ -1195,11 +1561,9 @@ table.insert(
     top_risk.index + 1
 )
 
-
 table["defect_probability"] = (
     table["defect_probability"] * 100
 ).round(2)
-
 
 table = table.rename(
     columns={
@@ -1208,7 +1572,6 @@ table = table.rename(
         "risk_level": "Risk Level"
     }
 )
-
 
 st.dataframe(
     table,
@@ -1222,14 +1585,13 @@ st.dataframe(
 # ============================================================
 
 st.subheader(
-    "🔎 Explore KC1 Module"
+    "🔎 Explore a KC1 Module"
 )
 
 st.write(
-    "Select a module from the KC1 dataset to inspect "
-    "its predicted defect risk."
+    "Choose a module number to see what the AI model "
+    "predicted for that module."
 )
-
 
 module_number = st.number_input(
     "Select Module Number",
@@ -1239,37 +1601,32 @@ module_number = st.number_input(
     step=1
 )
 
-
 module = df.iloc[
     module_number - 1
 ]
-
 
 kc1_probability = module[
     "defect_probability"
 ]
 
-
 prediction_text = (
-
     "DEFECTIVE"
-
     if module["prediction"] == 1
-
     else "NON-DEFECTIVE"
-
 )
-
 
 kc1_risk_level = module[
     "risk_level"
 ]
 
 
+# ============================================================
+# MODULE RESULT
+# ============================================================
+
 st.write(
     f"### KC1 Module {module_number}"
 )
-
 
 module_col1, module_col2, module_col3 = (
     st.columns(3)
@@ -1279,7 +1636,7 @@ module_col1, module_col2, module_col3 = (
 with module_col1:
 
     st.metric(
-        "Defect Probability",
+        "🤖 Defect Chance",
         f"{kc1_probability:.2%}"
     )
 
@@ -1305,31 +1662,43 @@ with module_col3:
 # ============================================================
 
 st.subheader(
-    "💡 Model Recommendation"
+    "💡 What Does This Mean?"
 )
 
 
 if kc1_risk_level == "HIGH":
 
     st.error(
-        "High predicted defect risk. This module should "
-        "receive priority for code review, additional "
-        "testing, and possible refactoring."
+        """
+        🔴 **HIGH RISK**
+
+        This module has a high predicted risk.
+        Give it priority for code review and testing.
+        """
     )
+
 
 elif kc1_risk_level == "MEDIUM":
 
     st.warning(
-        "Moderate predicted defect risk. Consider "
-        "additional testing and review of complex "
-        "sections of the module."
+        """
+        🟠 **MEDIUM RISK**
+
+        This module has some predicted risk.
+        Review the code and add tests where needed.
+        """
     )
+
 
 else:
 
     st.success(
-        "Low predicted defect risk. Continue normal "
-        "testing and monitoring."
+        """
+        🟢 **LOW RISK**
+
+        This module currently has a low predicted risk.
+        Continue normal testing and monitoring.
+        """
     )
 
 

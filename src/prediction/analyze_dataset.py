@@ -100,7 +100,7 @@ predicted_defective = (results["prediction"] == 1).sum()
 # ============================================================
 
 print("\n" + "=" * 60)
-print("SOFTWARE QUALITY INTELLIGENCE REPORT")
+print("SOFTWARE QUALITY ASSURANCE & DEFECT INTELLIGENCE REPORT")
 print("=" * 60)
 
 print(f"\nTotal Modules        : {len(results)}")

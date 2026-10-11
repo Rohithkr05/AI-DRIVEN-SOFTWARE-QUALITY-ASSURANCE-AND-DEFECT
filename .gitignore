@@ -3,3 +3,15 @@ __pycache__/
 *.pyc
 .streamlit/secrets.toml
 .env
+.env.local
+.pytest_cache/
+*.log
+node_modules/
+dist/
+dist-ssr/
+*.local
+data/codeguard_db/*.db
+data/codeguard_db/*.db-wal
+data/codeguard_db/*.db-shm
+data/reports/*.pdf
+scratch/

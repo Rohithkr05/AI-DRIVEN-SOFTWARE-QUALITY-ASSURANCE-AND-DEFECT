@@ -36,8 +36,3 @@ def process_data(data):
                 result.append(None)
 
     return result
-
-
-data = [10, 55, 102, 103, None, "Apple", "Hello World", -5]
-output = process_data(data)
-print(output)

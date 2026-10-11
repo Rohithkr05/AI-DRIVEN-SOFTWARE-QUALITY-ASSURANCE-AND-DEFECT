@@ -100,7 +100,7 @@ else:
 # ============================================================
 
 print("\n" + "=" * 60)
-print("SOFTWARE QUALITY INTELLIGENCE")
+print("AI-DRIVEN SOFTWARE QUALITY ASSURANCE & DEFECT INTELLIGENCE")
 print("=" * 60)
 
 print("\nModule analyzed: KC1 Module 1")

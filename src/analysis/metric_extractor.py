@@ -20,9 +20,13 @@ def extract_metrics(file_path):
     if file_path.suffix.lower() != ".py":
         raise ValueError("Currently only Python (.py) files are supported.")
 
-    source_code = file_path.read_text(
-        encoding="utf-8"
-    )
+    try:
+        source_code = file_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        try:
+            source_code = file_path.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            source_code = file_path.read_text(encoding="latin-1")
 
     # ---------------------------------------------------------
     # RAW SOURCE CODE METRICS
