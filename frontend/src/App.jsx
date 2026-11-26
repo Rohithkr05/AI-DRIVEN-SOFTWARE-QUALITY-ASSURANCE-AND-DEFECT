@@ -1,6 +1,7 @@
 import React from "react";
 import "./App.css";
 import { BrowserRouter, Routes, Route } from "./router/Router";
+import { AuthProvider } from "./context/AuthContext";
 import { AppProvider } from "./context/AppContext";
 import AppLayout from "./layout/AppLayout";
 
@@ -44,8 +45,9 @@ import RecommendationsPage from "./pages/RecommendationsPage";
 function App() {
   return (
     <BrowserRouter>
-      <AppProvider>
-        <AppLayout>
+      <AuthProvider>
+        <AppProvider>
+          <AppLayout>
           <Routes>
             {/* Phase 1–6 */}
             <Route path="/" element={<DashboardPage />} />
@@ -65,7 +67,8 @@ function App() {
           </Routes>
         </AppLayout>
       </AppProvider>
-    </BrowserRouter>
+    </AuthProvider>
+  </BrowserRouter>
   );
 }
 

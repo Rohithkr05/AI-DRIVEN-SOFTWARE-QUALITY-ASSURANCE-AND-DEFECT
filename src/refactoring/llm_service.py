@@ -2,12 +2,80 @@
 # CODEGUARD AI - GROQ AI REFACTORING SERVICE
 # ============================================================
 
+import logging
 import os
 import json
 import re
+import threading
+import time
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 import requests
+
+logger = logging.getLogger("codeguard.llm")
+
+
+# ============================================================
+# CIRCUIT BREAKER FOR EXTERNAL GROQ AI SERVICE
+# ============================================================
+
+class GroqCircuitBreaker:
+    """
+    Thread-safe circuit breaker protecting external Groq API calls.
+    States: CLOSED -> OPEN (after consecutive transient failures) -> HALF_OPEN -> CLOSED.
+    """
+
+    def __init__(self, failure_threshold: int = 3, recovery_timeout: float = 30.0):
+        self.failure_threshold = failure_threshold
+        self.recovery_timeout = recovery_timeout
+        self._state = "CLOSED"
+        self._failure_count = 0
+        self._last_failure_time = 0.0
+        self._lock = threading.Lock()
+
+    @property
+    def state(self) -> str:
+        with self._lock:
+            if self._state == "OPEN" and (time.monotonic() - self._last_failure_time) >= self.recovery_timeout:
+                self._state = "HALF_OPEN"
+            return self._state
+
+    def allow_request(self) -> bool:
+        with self._lock:
+            if self._state == "CLOSED":
+                return True
+            if self._state == "OPEN":
+                if (time.monotonic() - self._last_failure_time) >= self.recovery_timeout:
+                    self._state = "HALF_OPEN"
+                    return True
+                return False
+            # HALF_OPEN: allow probe request
+            return True
+
+    def record_success(self) -> None:
+        with self._lock:
+            self._failure_count = 0
+            self._state = "CLOSED"
+
+    def record_failure(self) -> None:
+        with self._lock:
+            self._failure_count += 1
+            self._last_failure_time = time.monotonic()
+            if self._state == "HALF_OPEN" or self._failure_count >= self.failure_threshold:
+                self._state = "OPEN"
+
+    def reset(self) -> None:
+        with self._lock:
+            self._state = "CLOSED"
+            self._failure_count = 0
+            self._last_failure_time = 0.0
+
+
+_groq_circuit_breaker = GroqCircuitBreaker(failure_threshold=3, recovery_timeout=30.0)
+
+
+def get_groq_circuit_breaker() -> GroqCircuitBreaker:
+    return _groq_circuit_breaker
 
 
 # ============================================================
@@ -486,7 +554,18 @@ def refactor_code(
             reason="GROQ_API_KEY environment variable is not configured."
         )
 
-    # 5. Build prompts
+    # 5. Circuit breaker check (fail fast if Groq service is repeatedly failing)
+    if not _groq_circuit_breaker.allow_request():
+        logger.warning("Groq circuit breaker is OPEN; engaging immediate local fallback.")
+        return rule_based_fallback(
+            code=code,
+            language=canonical_language,
+            detected_risks=detected_risks,
+            recommended_actions=recommended_actions,
+            reason="External AI refactoring service is temporarily unavailable (circuit breaker open)."
+        )
+
+    # 6. Build prompts
     system_prompt = build_system_prompt(canonical_language)
     user_prompt = build_user_prompt(
         code=code,
@@ -495,7 +574,7 @@ def refactor_code(
         recommended_actions=recommended_actions
     )
 
-    # 6. Call Groq API with robust error handling and fallback
+    # 7. Call Groq API with circuit breaker, sanitized error handling, and fallback
     try:
         raw_response = call_groq_api(
             user_prompt=user_prompt,
@@ -506,6 +585,7 @@ def refactor_code(
         )
 
         parsed = parse_and_validate_response(raw_response)
+        _groq_circuit_breaker.record_success()
 
         return {
             "success": True,
@@ -519,42 +599,53 @@ def refactor_code(
         }
 
     except TimeoutError as exc:
+        _groq_circuit_breaker.record_failure()
+        logger.warning(f"Groq API request timed out: {exc}")
         return rule_based_fallback(
             code=code,
             language=canonical_language,
             detected_risks=detected_risks,
             recommended_actions=recommended_actions,
-            reason=f"Groq API request timed out ({exc})."
+            reason="Groq API request timed out."
         )
     except ConnectionError as exc:
+        _groq_circuit_breaker.record_failure()
+        logger.warning(f"Groq API connection error: {exc}")
         return rule_based_fallback(
             code=code,
             language=canonical_language,
             detected_risks=detected_risks,
             recommended_actions=recommended_actions,
-            reason=f"Groq API connection error ({exc})."
+            reason="Groq API service is unreachable."
         )
     except RuntimeError as exc:
+        _groq_circuit_breaker.record_failure()
+        logger.warning(f"Groq API rejected request: {exc}")
+        status_match = re.search(r"\((\d{3})\)", str(exc))
+        status_note = f" (HTTP {status_match.group(1)})" if status_match else ""
         return rule_based_fallback(
             code=code,
             language=canonical_language,
             detected_risks=detected_risks,
             recommended_actions=recommended_actions,
-            reason=f"Groq API rejected request ({exc})."
+            reason=f"Groq API service returned an error{status_note}."
         )
     except ValueError as exc:
+        logger.warning(f"Invalid Groq model response: {exc}")
         return rule_based_fallback(
             code=code,
             language=canonical_language,
             detected_risks=detected_risks,
             recommended_actions=recommended_actions,
-            reason=f"Invalid model response ({exc})."
+            reason="Invalid model response received from external AI service."
         )
     except Exception as exc:
+        _groq_circuit_breaker.record_failure()
+        logger.warning(f"Unexpected error during Groq refactoring ({type(exc).__name__}): {exc}")
         return rule_based_fallback(
             code=code,
             language=canonical_language,
             detected_risks=detected_risks,
             recommended_actions=recommended_actions,
-            reason=f"Unexpected error during refactoring ({type(exc).__name__}: {exc})."
+            reason="Unexpected error during AI refactoring; local fallback engaged."
         )

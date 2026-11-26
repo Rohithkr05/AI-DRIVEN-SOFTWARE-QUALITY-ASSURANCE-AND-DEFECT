@@ -11,10 +11,11 @@ Exposes REST endpoints for:
 """
 
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from backend import database as db
+from backend.security import get_current_user
 from src.recommendations.recommendation_engine import (
     generate_recommendations,
     generate_optimization_plan,
@@ -43,7 +44,10 @@ class StatusUpdateRequest(BaseModel):
 # ============================================================
 
 @router.post("/generate", status_code=status.HTTP_200_OK)
-def generate_quality_recommendations(payload: GenerateRecommendationsRequest):
+def generate_quality_recommendations(
+    payload: GenerateRecommendationsRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """
     Generate structured, evidence-based recommendations and a phased
     optimization plan from software analysis metrics and ML signals.
@@ -51,10 +55,11 @@ def generate_quality_recommendations(payload: GenerateRecommendationsRequest):
     """
     project_id = payload.project_id
     analysis_id = payload.analysis_id
+    uid = current_user.get("id")
 
-    # If project_id provided, ensure project exists
+    # If project_id provided, ensure project exists and belongs to user
     if project_id:
-        proj = db.get_project(project_id)
+        proj = db.get_project(project_id, user_id=uid)
         if not proj:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -75,13 +80,13 @@ def generate_quality_recommendations(payload: GenerateRecommendationsRequest):
     saved_recs = []
     if payload.save_to_db and project_id:
         db_analysis_id = analysis_id
-        if db_analysis_id and not db.get_analysis(db_analysis_id):
+        if db_analysis_id and not db.get_analysis(db_analysis_id, user_id=uid):
             db_analysis_id = None
 
         # Check existing recommendations for this analysis to avoid duplicate insertions
         existing = []
         if analysis_id:
-            existing = db.list_recommendations(analysis_id=analysis_id)
+            existing = db.list_recommendations(analysis_id=analysis_id, user_id=uid)
         existing_titles = {r["title"] for r in existing}
 
         for rec in recs:
@@ -107,6 +112,7 @@ def generate_quality_recommendations(payload: GenerateRecommendationsRequest):
                     verification_method=rec["verification_method"],
                     source_of_recommendation=rec["source_of_recommendation"],
                     status=rec.get("status", "PENDING"),
+                    user_id=uid,
                 )
                 saved_recs.append(saved)
             except Exception as e:
@@ -130,6 +136,7 @@ def list_all_recommendations(
     priority: Optional[str] = Query(None, description="Filter by priority (CRITICAL, HIGH, MEDIUM, LOW)"),
     limit: int = Query(200, ge=1, le=1000),
     offset: int = Query(0, ge=0),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """
     List recommendations from SQLite with optional filtering by project,
@@ -142,6 +149,7 @@ def list_all_recommendations(
         priority=priority,
         limit=limit,
         offset=offset,
+        user_id=current_user.get("id"),
     )
     return {
         "success": True,
@@ -151,20 +159,24 @@ def list_all_recommendations(
 
 
 @router.get("/project/{project_id}", status_code=status.HTTP_200_OK)
-def get_project_recommendations_and_insights(project_id: str):
+def get_project_recommendations_and_insights(
+    project_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """
     Fetch all recommendations, historical insights (recurring problems, completion rate),
     and the optimization plan for a specific project.
     """
-    proj = db.get_project(project_id)
+    uid = current_user.get("id")
+    proj = db.get_project(project_id, user_id=uid)
     if not proj:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project with ID '{project_id}' not found.",
         )
 
-    recommendations = db.list_recommendations(project_id=project_id)
-    insights = db.get_historical_insights(project_id=project_id)
+    recommendations = db.list_recommendations(project_id=project_id, user_id=uid)
+    insights = db.get_historical_insights(project_id=project_id, user_id=uid)
     optimization_plan = generate_optimization_plan(recommendations)
 
     return {
@@ -179,9 +191,12 @@ def get_project_recommendations_and_insights(project_id: str):
 
 
 @router.get("/{recommendation_id}", status_code=status.HTTP_200_OK)
-def get_single_recommendation(recommendation_id: str):
+def get_single_recommendation(
+    recommendation_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """Fetch details of a single recommendation by its UUID."""
-    rec = db.get_recommendation(recommendation_id)
+    rec = db.get_recommendation(recommendation_id, user_id=current_user.get("id"))
     if not rec:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -194,12 +209,17 @@ def get_single_recommendation(recommendation_id: str):
 
 
 @router.put("/{recommendation_id}/status", status_code=status.HTTP_200_OK)
-def update_recommendation_status(recommendation_id: str, payload: StatusUpdateRequest):
+def update_recommendation_status(
+    recommendation_id: str,
+    payload: StatusUpdateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """
     Update the lifecycle status of a recommendation.
     Valid statuses: PENDING, IN_PROGRESS, COMPLETED, DISMISSED.
     """
-    rec = db.get_recommendation(recommendation_id)
+    uid = current_user.get("id")
+    rec = db.get_recommendation(recommendation_id, user_id=uid)
     if not rec:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -213,14 +233,14 @@ def update_recommendation_status(recommendation_id: str, payload: StatusUpdateRe
             detail=f"Invalid status '{payload.status}'. Must be one of: {sorted(list(db.VALID_REC_STATUSES))}",
         )
 
-    updated = db.update_recommendation_status(recommendation_id, status_upper)
+    updated = db.update_recommendation_status(recommendation_id, status_upper, user_id=uid)
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update recommendation status.",
         )
 
-    updated_rec = db.get_recommendation(recommendation_id)
+    updated_rec = db.get_recommendation(recommendation_id, user_id=uid)
     return {
         "success": True,
         "message": f"Recommendation status updated to {status_upper}",

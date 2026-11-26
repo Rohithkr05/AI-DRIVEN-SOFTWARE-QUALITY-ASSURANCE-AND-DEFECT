@@ -4,6 +4,10 @@ __pycache__/
 .streamlit/secrets.toml
 .env
 .env.local
+.env.*
+!.env.example
+*.pem
+*.key
 .pytest_cache/
 *.log
 node_modules/
@@ -14,4 +18,5 @@ data/codeguard_db/*.db
 data/codeguard_db/*.db-wal
 data/codeguard_db/*.db-shm
 data/reports/*.pdf
+data/uploads/
 scratch/

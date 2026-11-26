@@ -98,6 +98,10 @@ export function AppProvider({ children }) {
   const [verificationLoading, setVerificationLoading] = useState(false);
   const [verificationError, setVerificationError] = useState(null);
 
+  // Phase 7: Project & History Tracking State
+  const [selectedProjectId, setSelectedProjectId] = useState("default-project");
+  const [lastRefactoringId, setLastRefactoringId] = useState(null);
+
   const fileInputRef = useRef(null);
 
   // File Handling
@@ -240,6 +244,42 @@ export function AppProvider({ children }) {
       }
 
       const data = await response.json();
+
+      // Automatically register analysis into analysis_history so it has a valid analysis_id
+      try {
+        const historyBody = {
+          project_id: selectedProjectId || "default-project",
+          filename: data.file?.name || fileName || (file ? file.name : "source_file.py"),
+          programming_language: data.file?.language || language || "Python",
+          file_hash: "",
+          loc: data.metrics?.loc ?? 0,
+          cyclomatic_complexity: data.metrics?.cyclomatic_complexity ?? 0,
+          branch_count: data.metrics?.branch_count ?? 0,
+          structural_risk: data.code_quality?.risk_score ?? 0,
+          ai_defect_probability: data.ai_analysis?.defect_probability ?? 0,
+          hybrid_risk: data.hybrid_analysis?.hybrid_score ?? 0,
+          final_risk_level: data.hybrid_analysis?.final_risk_level ?? "UNKNOWN",
+          analysis_status: "COMPLETED",
+          raw_metrics: data.metrics || {},
+          raw_analysis: data,
+          model_version: "1.0",
+        };
+        const hRes = await fetch("http://127.0.0.1:8000/history/analyses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(historyBody),
+        });
+        if (hRes.ok) {
+          const hData = await hRes.json();
+          if (hData?.analysis_id) {
+            data.analysis_id = hData.analysis_id;
+            data.project_id = hData.project_id || selectedProjectId || "default-project";
+          }
+        }
+      } catch {
+        // Non-blocking analysis history registration
+      }
+
       await new Promise((resolve) => setTimeout(resolve, 400));
       setAnalysisData(data);
       setAnalysisSuccess(true);
@@ -257,7 +297,114 @@ export function AppProvider({ children }) {
     }
   };
 
-  const handleAcceptRefactoring = (data) => {
+  // Ensure active analysis is persisted in analysis_history before recording refactoring
+  const ensureAnalysisInHistory = async (targetAnalysis, targetProjectId) => {
+    if (!targetAnalysis) return null;
+    if (targetAnalysis.analysis_id) return targetAnalysis.analysis_id;
+
+    try {
+      const projId = targetProjectId || targetAnalysis.project_id || selectedProjectId || "default-project";
+      const body = {
+        project_id: projId,
+        filename: targetAnalysis.file?.name || fileName || (file ? file.name : "source_file.py"),
+        programming_language: targetAnalysis.file?.language || language || "Python",
+        file_hash: "",
+        loc: targetAnalysis.metrics?.loc ?? 0,
+        cyclomatic_complexity: targetAnalysis.metrics?.cyclomatic_complexity ?? 0,
+        branch_count: targetAnalysis.metrics?.branch_count ?? 0,
+        structural_risk: targetAnalysis.code_quality?.risk_score ?? 0,
+        ai_defect_probability: targetAnalysis.ai_analysis?.defect_probability ?? 0,
+        hybrid_risk: targetAnalysis.hybrid_analysis?.hybrid_score ?? 0,
+        final_risk_level: targetAnalysis.hybrid_analysis?.final_risk_level ?? "UNKNOWN",
+        analysis_status: "COMPLETED",
+        raw_metrics: targetAnalysis.metrics || {},
+        raw_analysis: targetAnalysis,
+        model_version: "1.0",
+      };
+      const res = await fetch("http://127.0.0.1:8000/history/analyses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        if (saved?.analysis_id) {
+          targetAnalysis.analysis_id = saved.analysis_id;
+          targetAnalysis.project_id = saved.project_id || projId;
+          setAnalysisData((prev) => (prev ? { ...prev, analysis_id: saved.analysis_id, project_id: saved.project_id || projId } : prev));
+          return saved.analysis_id;
+        }
+      }
+    } catch (e) {
+      console.warn("Could not register analysis in history:", e);
+    }
+    return null;
+  };
+
+  // Persist refactoring decision (ACCEPTED or REJECTED) to backend SQLite database
+  const saveRefactoringRecord = async (decision, payloadData) => {
+    const currentAnalysis = analysisData;
+    if (!currentAnalysis) {
+      throw new Error("No active analysis found. Please run code analysis first.");
+    }
+
+    let aid = currentAnalysis.analysis_id;
+    if (!aid) {
+      aid = await ensureAnalysisInHistory(currentAnalysis, selectedProjectId);
+    }
+    if (!aid) {
+      throw new Error("Could not link analysis to project history.");
+    }
+
+    const pid = currentAnalysis.project_id || selectedProjectId || "default-project";
+    const payload = {
+      analysis_id: aid,
+      project_id: pid,
+      provider_used: payloadData?.provider_used || refactorData?.provider_used || "groq",
+      accepted_or_rejected: decision,
+      summary_of_changes: payloadData?.summary_of_changes || refactorData?.summary_of_changes || [],
+      verification_status: "NOT RUN",
+    };
+
+    let res = await fetch("http://127.0.0.1:8000/history/refactoring", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    // If 404 (e.g. analysis was cleared from SQLite), re-register analysis and retry once
+    if (res.status === 404) {
+      currentAnalysis.analysis_id = null;
+      const freshAid = await ensureAnalysisInHistory(currentAnalysis, pid);
+      if (freshAid) {
+        payload.analysis_id = freshAid;
+        res = await fetch("http://127.0.0.1:8000/history/refactoring", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      }
+    }
+
+    if (!res.ok) {
+      let detailMsg = `HTTP ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.detail) {
+          detailMsg = typeof errJson.detail === "string" ? errJson.detail : JSON.stringify(errJson.detail);
+        }
+      } catch {}
+      throw new Error(`Failed to persist refactoring decision: ${detailMsg}`);
+    }
+
+    const savedRecord = await res.json();
+    if (savedRecord?.refactoring_id) {
+      setLastRefactoringId(savedRecord.refactoring_id);
+    }
+    return savedRecord;
+  };
+
+  const handleAcceptRefactoring = async (data) => {
     setAcceptedRefactoredCode(data?.refactored_code || null);
     if (data?.refactored_code) {
       setRefactorData((prev) => ({
@@ -265,10 +412,25 @@ export function AppProvider({ children }) {
         ...data,
       }));
     }
+    return await saveRefactoringRecord("ACCEPTED", data);
   };
 
-  const handleRejectRefactoring = () => {
+  const handleRejectRefactoring = async (data) => {
     setAcceptedRefactoredCode(null);
+    return await saveRefactoringRecord("REJECTED", data || refactorData);
+  };
+
+  const handleUpdateVerificationStatus = async (status) => {
+    if (!lastRefactoringId) return;
+    try {
+      await fetch(`http://127.0.0.1:8000/history/refactoring/${lastRefactoringId}/verification`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ verification_status: status }),
+      });
+    } catch (e) {
+      console.warn("Failed to update verification status:", e);
+    }
   };
 
   // Helper summary calculations
@@ -347,6 +509,13 @@ export function AppProvider({ children }) {
     acceptedRefactoredCode,
     handleAcceptRefactoring,
     handleRejectRefactoring,
+    handleUpdateVerificationStatus,
+    saveRefactoringRecord,
+    lastRefactoringId,
+
+    // Project & History Context
+    selectedProjectId,
+    setSelectedProjectId,
 
     // Verification
     verificationData,

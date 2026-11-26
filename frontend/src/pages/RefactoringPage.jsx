@@ -13,6 +13,7 @@ export default function RefactoringPage() {
     acceptedRefactoredCode,
     handleAcceptRefactoring,
     handleRejectRefactoring,
+    handleUpdateVerificationStatus,
     verificationData,
     setVerificationData,
   } = useApp();
@@ -77,6 +78,9 @@ export default function RefactoringPage() {
         externalVerificationData={verificationData}
         onVerificationComplete={(data) => {
           setVerificationData(data);
+          if (data?.overall_verification_status && typeof handleUpdateVerificationStatus === "function") {
+            handleUpdateVerificationStatus(data.overall_verification_status);
+          }
         }}
         onNavigateScorecard={() => {
           navigate("/scorecard");

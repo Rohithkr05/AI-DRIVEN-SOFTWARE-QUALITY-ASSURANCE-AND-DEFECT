@@ -6,10 +6,14 @@ Implements the POST /refactor endpoint connecting to the Groq AI refactoring ser
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Depends
 from pydantic import BaseModel, Field
 
 from src.refactoring.llm_service import refactor_code
+from backend.config import get_settings
+from backend.security import rate_limit, log_and_mask_exception, get_current_user
+
+settings = get_settings()
 
 # ============================================================
 # CONSTANTS & CONFIGURATION
@@ -71,10 +75,14 @@ class RefactorResponse(BaseModel):
     "/refactor",
     response_model=RefactorResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limit("refactor", max_requests=settings.RATE_LIMIT_REFACTOR_PER_MIN, window_seconds=settings.RATE_LIMIT_WINDOW_SECONDS))],
     summary="Refactor source code using Groq AI or rule-based fallback",
     description="Refactors source code for Python, Java, C, or C++ to reduce cyclomatic complexity and improve quality."
 )
-async def refactor_source_code(request: RefactorRequest) -> RefactorResponse:
+async def refactor_source_code(
+    request: RefactorRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+) -> RefactorResponse:
     # --------------------------------------------------------
     # 1. Validate Code
     # --------------------------------------------------------
@@ -184,10 +192,7 @@ async def refactor_source_code(request: RefactorRequest) -> RefactorResponse:
             recommended_actions=sanitized_actions
         )
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Refactoring service failed: {str(exc)}"
-        )
+        raise log_and_mask_exception(exc, "Refactoring service failed")
 
     # --------------------------------------------------------
     # 7. Format Response

@@ -32,6 +32,12 @@ export default function RefactoringStudio({
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [viewerTab, setViewerTab] = useState("diff"); // "diff" | "code"
 
+  // Decision action states (Phase 4/7)
+  const [rejectLoading, setRejectLoading] = useState(false);
+  const [rejectError, setRejectError] = useState(null);
+  const [acceptLoading, setAcceptLoading] = useState(false);
+  const [acceptError, setAcceptError] = useState(null);
+
   // Phase 5: Verification state
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyError, setVerifyError] = useState(null);
@@ -61,6 +67,8 @@ export default function RefactoringStudio({
     setError(null);
     setVerificationData(null);
     setVerifyError(null);
+    setRejectError(null);
+    setAcceptError(null);
 
     const payload = {
       code: originalCode,
@@ -126,23 +134,44 @@ export default function RefactoringStudio({
   /**
    * Handle user accepting the refactored version
    */
-  const handleAcceptCode = () => {
-    if (!refactorData) return;
-    setActionStatus("accepted");
-    if (typeof onAccept === "function") {
-      onAccept(refactorData);
+  const handleAcceptCode = async () => {
+    if (!refactorData || acceptLoading || rejectLoading) return;
+    setAcceptLoading(true);
+    setAcceptError(null);
+    setRejectError(null);
+
+    try {
+      if (typeof onAccept === "function") {
+        await onAccept(refactorData);
+      }
+      setActionStatus("accepted");
+    } catch (err) {
+      setAcceptError(err.message || "Failed to record refactoring acceptance.");
+    } finally {
+      setAcceptLoading(false);
     }
   };
 
   /**
    * Handle user rejecting the candidate version
    */
-  const handleRejectCode = () => {
-    setActionStatus("rejected");
-    setVerificationData(null);
-    setVerifyError(null);
-    if (typeof onReject === "function") {
-      onReject();
+  const handleRejectCode = async () => {
+    if (rejectLoading || acceptLoading) return;
+    setRejectLoading(true);
+    setRejectError(null);
+    setAcceptError(null);
+
+    try {
+      if (typeof onReject === "function") {
+        await onReject(refactorData);
+      }
+      setActionStatus("rejected");
+      setVerificationData(null);
+      setVerifyError(null);
+    } catch (err) {
+      setRejectError(err.message || "Failed to record refactoring rejection.");
+    } finally {
+      setRejectLoading(false);
     }
   };
 
@@ -518,22 +547,73 @@ export default function RefactoringStudio({
                 type="button"
                 className={`refactor-accept-btn ${actionStatus === "accepted" ? "active-accepted" : ""}`}
                 onClick={handleAcceptCode}
+                disabled={acceptLoading || rejectLoading}
                 aria-label="Accept refactored code candidate"
               >
-                <span aria-hidden="true">✓</span>
-                <span>ACCEPT REFACTORED CODE</span>
+                <span aria-hidden="true">{acceptLoading ? "⟳" : "✓"}</span>
+                <span>{acceptLoading ? "SAVING ACCEPTANCE..." : actionStatus === "accepted" ? "ACCEPTED (ACTIVE CANDIDATE)" : "ACCEPT REFACTORED CODE"}</span>
               </button>
 
               <button
                 type="button"
+                id="reject-refactored-code-btn"
                 className={`refactor-reject-btn ${actionStatus === "rejected" ? "active-rejected" : ""}`}
                 onClick={handleRejectCode}
+                disabled={rejectLoading || acceptLoading}
                 aria-label="Reject refactored code candidate"
               >
-                <span aria-hidden="true">✕</span>
-                <span>REJECT REFACTORED CODE</span>
+                <span aria-hidden="true">{rejectLoading ? "⟳" : "✕"}</span>
+                <span>{rejectLoading ? "DISCARDING PROPOSAL..." : actionStatus === "rejected" ? "REJECTED (DISCARDED)" : "REJECT REFACTORED CODE"}</span>
               </button>
             </div>
+
+            {/* ERROR BANNER FOR REJECTION OR ACCEPTANCE */}
+            {rejectError && (
+              <div className="studio-footer-feedback-banner error" role="alert" id="rejection-error-banner">
+                <span className="feedback-icon" aria-hidden="true">⚠️</span>
+                <div className="feedback-text">
+                  <strong>Rejection Action Failed:</strong>
+                  <p>{rejectError}</p>
+                </div>
+              </div>
+            )}
+
+            {acceptError && (
+              <div className="studio-footer-feedback-banner error" role="alert" id="acceptance-error-banner">
+                <span className="feedback-icon" aria-hidden="true">⚠️</span>
+                <div className="feedback-text">
+                  <strong>Acceptance Action Failed:</strong>
+                  <p>{acceptError}</p>
+                </div>
+              </div>
+            )}
+
+            {/* IN-VIEWPORT STATUS BANNER WHEN REJECTED */}
+            {actionStatus === "rejected" && !rejectError && (
+              <div className="studio-footer-feedback-banner rejected" role="status" id="rejection-feedback-banner">
+                <span className="feedback-icon" aria-hidden="true">✕</span>
+                <div className="feedback-text">
+                  <strong>Refactored Code Candidate Rejected &amp; Discarded</strong>
+                  <p>
+                    The proposed refactored version has been discarded and recorded as <code>REJECTED</code> in project history.
+                    Original source code is active and unchanged. You can request a fresh refactoring via <em>AI Auto Refactor</em> at any time.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* IN-VIEWPORT STATUS BANNER WHEN ACCEPTED */}
+            {actionStatus === "accepted" && !acceptError && (
+              <div className="studio-footer-feedback-banner accepted" role="status" id="acceptance-feedback-banner">
+                <span className="feedback-icon" aria-hidden="true">✓</span>
+                <div className="feedback-text">
+                  <strong>Refactored Candidate Accepted</strong>
+                  <p>
+                    Designated as the active candidate and saved to history. Phase 5 verification is now unlocked below.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* PHASE 5: RE-ANALYZE & VERIFY ACTION */}
             <div className="verification-trigger-container">

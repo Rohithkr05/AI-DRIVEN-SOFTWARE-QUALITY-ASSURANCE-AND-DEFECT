@@ -4,6 +4,13 @@ import { useApp, languageExtensionMap, allowedExtensions } from "../context/AppC
 
 const API = "http://127.0.0.1:8000";
 
+const SUPPORTED_LANGUAGES = [
+  { id: "Python", ext: ".py", label: "Python (.py)" },
+  { id: "Java", ext: ".java", label: "Java (.java)" },
+  { id: "C", ext: ".c", label: "C (.c)" },
+  { id: "C++", ext: ".cpp", label: "C++ (.cpp, .cc, .cxx)" },
+];
+
 export default function AnalyzePage() {
   const navigate = useNavigate();
   const {
@@ -19,6 +26,9 @@ export default function AnalyzePage() {
     handleRemoveFile,
     runAnalysis,
     analysisData,
+    setAnalysisData,
+    selectedProjectId: contextProjectId,
+    setSelectedProjectId: setContextProjectId,
   } = useApp();
 
   const [dragActive, setDragActive] = useState(false);
@@ -27,7 +37,7 @@ export default function AnalyzePage() {
 
   // Phase 7: Project selection
   const [projects, setProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState("default-project");
+  const [selectedProjectId, setSelectedProjectId] = useState(contextProjectId || "default-project");
   const [savingToHistory, setSavingToHistory] = useState(false);
   const [historySaved, setHistorySaved] = useState(false);
 
@@ -62,16 +72,25 @@ export default function AnalyzePage() {
         raw_analysis: data,
         model_version: "1.0",
       };
-      await fetch(`${API}/history/analyses`, {
+      const res = await fetch(`${API}/history/analyses`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
+      if (res.ok) {
+        const saved = await res.json();
+        if (saved?.analysis_id) {
+          data.analysis_id = saved.analysis_id;
+          data.project_id = saved.project_id || projectId || "default-project";
+          if (typeof setAnalysisData === "function") {
+            setAnalysisData((prev) => (prev ? { ...prev, analysis_id: saved.analysis_id, project_id: saved.project_id || projectId || "default-project" } : prev));
+          }
+        }
+      }
       setHistorySaved(true);
     } catch { /* silently fail — analysis still succeeded */ }
     finally { setSavingToHistory(false); }
-  }, [fileName, language]);
-
+  }, [fileName, language, setAnalysisData]);
 
   const handleDragEnter = (e) => {
     e.preventDefault();
@@ -158,13 +177,6 @@ export default function AnalyzePage() {
     setHistorySaved(false);
     const success = await runAnalysis();
     if (success) {
-      // Save to history immediately using the analysisData that runAnalysis set
-      // We defer by one tick so React state has updated
-      setTimeout(async () => {
-        // analysisData may not be updated yet in closure; fetch from context via AppContext
-        // instead we pass a callback approach — use the returned data from runAnalysis
-        // Since runAnalysis sets state, we navigate and save will fire in useEffect
-      }, 0);
       navigate("/analysis");
     }
   };
@@ -180,11 +192,18 @@ export default function AnalyzePage() {
   return (
     <div className="page-container analyze-page-view" id="analyze-page">
       <div className="page-header-box">
-        <div className="page-eyebrow">STAGE 1: SOURCE CODE INGESTION</div>
+        <div className="page-eyebrow">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>STAGE 1: SOURCE CODE INGESTION</span>
+        </div>
         <h2 className="page-main-title">Analyze Source Code</h2>
         <p className="page-subtext">
-          Upload target software source code to extract structural complexity metrics,
-          compute Halstead attributes, and run the KC1-trained XGBoost defect estimation engine.
+          Upload target source code to extract AST complexity metrics,
+          compute Halstead attributes, and run the KC1-trained XGBoost defect engine.
         </p>
       </div>
 
@@ -197,56 +216,92 @@ export default function AnalyzePage() {
 
           <div className={`status ${analysisLoading ? "status-loading" : file ? "status-ready" : "status-idle"}`}>
             <span aria-hidden="true" />
-            {analysisLoading ? "Analysing Code..." : file ? "File Ready" : "Awaiting File"}
+            <span>{analysisLoading ? "Analysing Code..." : file ? "File Ready" : "Awaiting File"}</span>
           </div>
         </div>
 
         {/* Language Selection */}
         <div className="form-group">
-          <label htmlFor="languageSelect" className="field-label">
-            Programming Language
-          </label>
-          <select
-            id="languageSelect"
-            value={language}
-            onChange={(e) => handleLanguageChange(e.target.value)}
-            className="language-select"
-            disabled={analysisLoading}
-          >
-            <option value="Python">Python (.py)</option>
-            <option value="Java">Java (.java)</option>
-            <option value="C">C (.c)</option>
-            <option value="C++">C++ (.cpp, .cc, .cxx)</option>
-          </select>
+          <div className="field-label-row">
+            <label htmlFor="languageSelect" className="field-label">
+              Programming Language
+            </label>
+            <div className="lang-chips-row">
+              {SUPPORTED_LANGUAGES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`lang-chip-btn ${language === item.id ? "active" : ""}`}
+                  onClick={() => handleLanguageChange(item.id)}
+                  disabled={analysisLoading}
+                  aria-pressed={language === item.id}
+                >
+                  {item.id}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="custom-select-wrapper">
+            <select
+              id="languageSelect"
+              value={language}
+              onChange={(e) => handleLanguageChange(e.target.value)}
+              className="language-select"
+              disabled={analysisLoading}
+            >
+              {SUPPORTED_LANGUAGES.map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+            </select>
+            <div className="select-chevron" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </div>
+          </div>
+
           <span className="field-hint">
-            Expected file type: {languageExtensionMap[language]?.description}
+            Expected file type: {languageExtensionMap[language]?.description} ({languageExtensionMap[language]?.extensions.join(", ")})
           </span>
         </div>
 
         {/* Phase 7: Project Selection */}
         <div className="form-group">
           <label htmlFor="projectSelect" className="field-label">
-            Save to Project
+            Save to Project Workspace
           </label>
-          <select
-            id="projectSelect"
-            value={selectedProjectId}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
-            className="language-select"
-            disabled={analysisLoading}
-          >
-            {projects.length === 0 ? (
-              <option value="default-project">Default Project</option>
-            ) : (
-              projects.map(p => (
-                <option key={p.project_id} value={p.project_id}>{p.project_name}</option>
-              ))
-            )}
-          </select>
+          <div className="custom-select-wrapper">
+            <select
+              id="projectSelect"
+              value={selectedProjectId}
+              onChange={(e) => {
+                setSelectedProjectId(e.target.value);
+                if (typeof setContextProjectId === "function") {
+                  setContextProjectId(e.target.value);
+                }
+              }}
+              className="language-select"
+              disabled={analysisLoading}
+            >
+              {projects.length === 0 ? (
+                <option value="default-project">Default Project</option>
+              ) : (
+                projects.map(p => (
+                  <option key={p.project_id} value={p.project_id}>{p.project_name}</option>
+                ))
+              )}
+            </select>
+            <div className="select-chevron" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </div>
+          </div>
           <span className="field-hint">
-            Analysis result will be saved to this project for historical tracking.
-            {savingToHistory && " Saving to history…"}
-            {historySaved && " ✓ Saved to history."}
+            Historical tracking workspace.
+            {savingToHistory && <span className="saving-indicator"> Saving to history…</span>}
+            {historySaved && <span className="saved-indicator"> ✓ Saved to history.</span>}
           </span>
         </div>
 
@@ -280,7 +335,17 @@ export default function AnalyzePage() {
 
           <label htmlFor="fileUpload">
             <div className={`upload-icon ${file ? "has-file" : ""}`} aria-hidden="true">
-              {file ? "✓" : "↑"}
+              {file ? (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="m5 12 5 5L20 7" />
+                </svg>
+              ) : (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              )}
             </div>
 
             {file ? (
@@ -297,11 +362,19 @@ export default function AnalyzePage() {
                   <button
                     type="button"
                     className="file-remove-btn"
-                    onClick={handleRemoveFile}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleRemoveFile();
+                    }}
                     title="Remove file"
                     aria-label="Remove selected file"
                   >
-                    Remove
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                    <span>Remove</span>
                   </button>
                 </div>
               </div>
@@ -310,22 +383,26 @@ export default function AnalyzePage() {
                 <h4>
                   {dragActive ? "Drop file to upload" : "Drop your source code here"}
                 </h4>
-                <p>or click to browse your computer</p>
+                <p>or click anywhere in this zone to browse your computer</p>
                 <small>
-                  Target language: {language} ({languageExtensionMap[language]?.extensions.join(", ")})
+                  Target language: <strong>{language}</strong> ({languageExtensionMap[language]?.extensions.join(", ")})
                 </small>
-                <div style={{ marginTop: "0.85rem" }}>
+
+                <div className="benchmark-sample-wrapper">
                   <button
                     type="button"
-                    className="secondary-cta-btn highlight"
-                    style={{ fontSize: "0.82rem", padding: "0.45rem 0.95rem" }}
+                    className="benchmark-sample-btn"
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
                       handleLoadSample();
                     }}
+                    aria-label="Load Benchmark Sample high_risk_test.py"
                   >
-                    ⚡ Load Benchmark Sample (high_risk_test.py)
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+                    </svg>
+                    <span>Load Benchmark Sample (high_risk_test.py)</span>
                   </button>
                 </div>
               </div>
@@ -340,18 +417,34 @@ export default function AnalyzePage() {
             className="analyze-button"
             onClick={onAnalyzeClick}
             disabled={analysisLoading}
+            aria-label={analysisLoading ? "Analysing Code in progress" : "Analyze Software"}
           >
-            <span className={analysisLoading ? "spinner" : "btn-icon"} aria-hidden="true">
-              {analysisLoading ? "⟳" : "✦"}
-            </span>
-            <span>{analysisLoading ? "Analysing Code..." : "Analyze Software"}</span>
+            {analysisLoading ? (
+              <span className="spinner-icon-wrapper" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="svg-spinner">
+                  <circle cx="12" cy="12" r="10" strokeDasharray="32" strokeDashoffset="12" opacity="0.3" />
+                  <path d="M12 2a10 10 0 0 1 10 10" />
+                </svg>
+              </span>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
+            )}
+            <span>{analysisLoading ? "Analysing Source Code..." : "Analyze Software"}</span>
           </button>
         )}
 
         {/* Error Feedback */}
         {analysisError && (
           <div className="analyzer-alert analyzer-alert-error" role="alert">
-            <span className="alert-icon" aria-hidden="true">⚠</span>
+            <span className="alert-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+            </span>
             <div className="alert-content">
               <div className="alert-message">{analysisError}</div>
             </div>
@@ -361,7 +454,10 @@ export default function AnalyzePage() {
               onClick={() => setAnalysisError(null)}
               aria-label="Dismiss error"
             >
-              ×
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
             </button>
           </div>
         )}
@@ -369,19 +465,29 @@ export default function AnalyzePage() {
         {/* Information on currently active analysis */}
         {analysisData && (
           <div className="active-session-notice">
-            <div className="notice-icon" aria-hidden="true">ℹ</div>
+            <div className="notice-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+              </svg>
+            </div>
             <div className="notice-body">
-              <strong>Active analysis already in memory</strong>
+              <strong>Active analysis currently in memory</strong>
               <p>
-                Current target: <code>{analysisData.file?.name}</code>. You can analyze a new file above or
-                view existing results.
+                Target file: <code>{analysisData.file?.name}</code>. You can analyze a new file above or
+                view existing quality results.
               </p>
               <button
                 type="button"
                 className="view-results-btn"
                 onClick={() => navigate("/analysis")}
               >
-                View Existing Analysis Results →
+                <span>View Existing Results</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
               </button>
             </div>
           </div>
@@ -390,3 +496,4 @@ export default function AnalyzePage() {
     </div>
   );
 }
+

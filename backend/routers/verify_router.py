@@ -8,7 +8,7 @@ generating before-and-after quality metric comparisons.
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Depends
 from pydantic import BaseModel, Field
 
 from src.verification.verification_service import (
@@ -16,6 +16,10 @@ from src.verification.verification_service import (
     LANGUAGE_MAP,
     LANGUAGE_EXTENSIONS,
 )
+from backend.config import get_settings
+from backend.security import rate_limit, log_and_mask_exception, get_current_user
+
+settings = get_settings()
 
 # Constants & Configuration
 MAX_CODE_LENGTH = 500_000      # 500 KB limit for source code payload
@@ -62,10 +66,14 @@ class VerifyResponse(BaseModel):
     "/verify",
     response_model=VerifyResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limit("verify", max_requests=settings.RATE_LIMIT_VERIFY_PER_MIN, window_seconds=settings.RATE_LIMIT_WINDOW_SECONDS))],
     summary="Re-analyze and verify refactored code candidate",
     description="Independently re-analyzes refactored code, performs non-destructive syntax checks, compares metrics, and classifies verification status."
 )
-async def verify_code_candidate(request: VerifyRequest) -> VerifyResponse:
+async def verify_code_candidate(
+    request: VerifyRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+) -> VerifyResponse:
     # --------------------------------------------------------
     # 1. Validate Original Code Presence & Size
     # --------------------------------------------------------
@@ -155,7 +163,4 @@ async def verify_code_candidate(request: VerifyRequest) -> VerifyResponse:
             detail=str(ve)
         )
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Verification failed: {exc}"
-        )
+        raise log_and_mask_exception(exc, "Verification pipeline failed")

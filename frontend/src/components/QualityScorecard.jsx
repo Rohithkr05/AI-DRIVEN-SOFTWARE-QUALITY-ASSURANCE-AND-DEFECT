@@ -358,6 +358,7 @@ export default function QualityScorecard({
               metric_comparison={metric_comparison}
               detectedRisks={detectedRisks}
               recommendedActions={recommendedActions}
+              verificationData={verificationData}
               onNavigate={setSelectedPage}
             />
           )}
