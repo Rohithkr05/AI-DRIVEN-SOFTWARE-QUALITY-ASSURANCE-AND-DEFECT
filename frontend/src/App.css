@@ -278,7 +278,7 @@ body {
     sans-serif;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: var(--theme-transition);
   line-height: 1.5;
 }
@@ -324,7 +324,7 @@ a {
   background-image: var(--bg-gradient);
   background-attachment: fixed;
   color: var(--text-primary);
-  overflow-x: hidden;
+  overflow-x: clip;
   width: 100%;
   transition: var(--theme-transition);
 }
@@ -7312,7 +7312,7 @@ footer p {
   box-sizing: border-box;
   flex: 1;
   min-height: calc(100vh - 65px);
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: grid-template-columns 0.25s ease;
 }
 
@@ -7539,7 +7539,7 @@ footer p {
 
 /* ================= ROUTE PAGE VIEWPORT ================= */
 .app-route-viewport {
-  padding: 2rem;
+  padding: 2rem 2rem 6.5rem;
   max-width: 1400px;
   width: 100%;
   min-width: 0;
@@ -7547,7 +7547,7 @@ footer p {
   margin: 0 auto;
   min-height: calc(100vh - 65px);
   animation: fadeIn 0.25s ease-out;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Standard Page Containers */

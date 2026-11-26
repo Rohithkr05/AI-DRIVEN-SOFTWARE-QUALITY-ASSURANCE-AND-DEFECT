@@ -1,0 +1,63 @@
+.tr-root {
+  display: inline;
+}
+
+.tr-inner {
+  display: inline;
+}
+
+.tr-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.tr-space {
+  white-space: pre;
+}
+
+.tr-char-slot {
+  position: relative;
+  display: inline-block;
+  perspective: 500px;
+  transform-style: preserve-3d;
+}
+
+.tr-face {
+  display: inline-block;
+  backface-visibility: hidden;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+  will-change: transform;
+}
+
+.tr-enter {
+  position: relative;
+  transform-origin: 50% 25%;
+  animation-name: tr-enter-roll;
+}
+
+.tr-exit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 50% 100%;
+  animation-name: tr-exit-roll;
+}
+
+@keyframes tr-enter-roll {
+  0% {
+    transform: rotateX(0deg);
+  }
+  100% {
+    transform: rotateX(90deg);
+  }
+}
+
+@keyframes tr-exit-roll {
+  0% {
+    transform: rotateX(90deg);
+  }
+  100% {
+    transform: rotateX(0deg);
+  }
+}

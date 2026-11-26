@@ -1,12 +1,16 @@
 import React, { useState } from "react";
-import { Link, useLocation } from "../router/Router";
+import { Link, useLocation, useNavigate } from "../router/Router";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../context/AuthContext";
+import { ScrollProgress } from "../components/ScrollProgress";
+import { InView } from "../components/InView";
+import { Dock, DockIcon, DockItem, DockLabel } from "../components/Dock";
 import LandingPage from "../pages/LandingPage";
 
 export default function AppLayout({ children }) {
   const { pathname } = useLocation();
-  const { user, isAuthenticated, logout, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
+  const { user, isAuthenticated, logout } = useAuth();
   const {
     theme,
     toggleTheme,
@@ -178,10 +182,111 @@ export default function AppLayout({ children }) {
     return <LandingPage onEnterWorkspace={() => setEnteredWorkspace(true)} />;
   }
 
+  const appDockItems = [
+    {
+      title: "Landing",
+      onClick: () => {
+        navigate("/");
+        setEnteredWorkspace(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      },
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+          <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </svg>
+      ),
+    },
+    {
+      title: "Dashboard",
+      onClick: () => navigate("/"),
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <rect width="7" height="9" x="3" y="3" rx="1" />
+          <rect width="7" height="5" x="14" y="3" rx="1" />
+          <rect width="7" height="9" x="14" y="12" rx="1" />
+          <rect width="7" height="5" x="3" y="16" rx="1" />
+        </svg>
+      ),
+    },
+    {
+      title: "Analyze",
+      onClick: () => navigate("/analyze"),
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      ),
+    },
+    {
+      title: "Quality",
+      onClick: () => navigate("/analysis"),
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      ),
+    },
+    {
+      title: "Refactor",
+      onClick: () => navigate("/refactoring"),
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="16 18 22 12 16 6" />
+          <polyline points="8 6 2 12 8 18" />
+        </svg>
+      ),
+    },
+    {
+      title: "Scorecard",
+      onClick: () => navigate("/scorecard"),
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="8" r="6" />
+          <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+        </svg>
+      ),
+    },
+    {
+      title: "Reports",
+      onClick: () => navigate("/reports"),
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+        </svg>
+      ),
+    },
+    {
+      title: "Theme",
+      onClick: toggleTheme,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      ),
+    },
+  ];
+
   return (
     <div className={`app app-multi-page ${theme}-theme`} data-theme={theme}>
       {/* ================= TOP PERSISTENT NAVBAR ================= */}
       <header className="navbar app-top-navbar" role="banner">
+        <div className="cg-scroll-progress-track">
+          <ScrollProgress
+            springOptions={{
+              stiffness: 280,
+              damping: 18,
+              mass: 0.3,
+            }}
+          />
+        </div>
         <div className="navbar-left">
           <button
             type="button"
@@ -364,8 +469,30 @@ export default function AppLayout({ children }) {
 
         {/* ROUTE PAGE VIEWPORT (ONLY active page is mounted and rendered here) */}
         <main className="app-route-viewport" id="main-content" role="main">
-          {children}
+          <InView
+            key={pathname}
+            variants={{
+              hidden: { opacity: 0, y: 24, filter: "blur(4px)" },
+              visible: { opacity: 1, y: 0, filter: "blur(0px)" },
+            }}
+            viewOptions={{ margin: "0px 0px 0px 0px", amount: 0 }}
+            transition={{ duration: 0.3, ease: "easeInOut" }}
+          >
+            {children}
+          </InView>
         </main>
+      </div>
+
+      {/* FLOATING INTERACTIVE DOCK ACROSS ALL WORKSPACE PAGES */}
+      <div className="cg-dock-wrapper">
+        <Dock>
+          {appDockItems.map((item) => (
+            <DockItem key={item.title} onClick={item.onClick} ariaLabel={item.title}>
+              <DockLabel>{item.title}</DockLabel>
+              <DockIcon>{item.icon}</DockIcon>
+            </DockItem>
+          ))}
+        </Dock>
       </div>
     </div>
   );

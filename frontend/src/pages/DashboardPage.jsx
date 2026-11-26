@@ -2,6 +2,8 @@ import React from "react";
 import { Link, useNavigate } from "../router/Router";
 import { useApp } from "../context/AppContext";
 import AnimatedNumber from "../components/AnimatedNumber";
+import { InView } from "../components/InView";
+import { AnimatedBackground } from "../components/AnimatedBackground";
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -264,7 +266,15 @@ export default function DashboardPage() {
       </section>
 
       {/* ================= ACTIVE SESSION / RECENT ANALYSIS ================= */}
-      <section className="dashboard-section-block">
+      <InView
+        variants={{
+          hidden: { opacity: 0, y: 40, filter: "blur(4px)" },
+          visible: { opacity: 1, y: 0, filter: "blur(0px)" },
+        }}
+        viewOptions={{ margin: "0px 0px -60px 0px" }}
+        transition={{ duration: 0.35, ease: "easeInOut" }}
+      >
+        <section className="dashboard-section-block">
         <div className="section-title-row">
           <div>
             <span className="section-eyebrow">ACTIVE WORKSPACE STATUS</span>
@@ -421,18 +431,31 @@ export default function DashboardPage() {
             </div>
           </div>
         )}
-      </section>
+        </section>
+      </InView>
 
       {/* ================= NAVIGATION SHORTCUTS ================= */}
-      <section className="dashboard-section-block">
-        <div className="section-title-row">
-          <div>
-            <span className="section-eyebrow">MODULE EXPLORER</span>
-            <h3 className="section-main-heading">Platform Capabilities</h3>
+      <InView
+        variants={{
+          hidden: { opacity: 0, y: 40, filter: "blur(4px)" },
+          visible: { opacity: 1, y: 0, filter: "blur(0px)" },
+        }}
+        viewOptions={{ margin: "0px 0px -60px 0px" }}
+        transition={{ duration: 0.35, ease: "easeInOut" }}
+      >
+        <section className="dashboard-section-block">
+          <div className="section-title-row">
+            <div>
+              <span className="section-eyebrow">MODULE EXPLORER</span>
+              <h3 className="section-main-heading">Platform Capabilities</h3>
+            </div>
           </div>
-        </div>
 
-        <div className="shortcuts-grid">
+          <AnimatedBackground
+            containerClassName="shortcuts-grid"
+            className="cg-land-bento-glow"
+            enableHover
+          >
           <div className="shortcut-card" onClick={() => navigate("/analyze")} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") navigate("/analyze"); }}>
             <div className="shortcut-header">
               <div className="shortcut-icon" aria-hidden="true">
@@ -543,11 +566,20 @@ export default function DashboardPage() {
               </svg>
             </span>
           </div>
-        </div>
-      </section>
+          </AnimatedBackground>
+        </section>
+      </InView>
 
       {/* ================= HOW IT WORKS WORKFLOW ================= */}
-      <section className="how-section" id="how-it-works">
+      <InView
+        variants={{
+          hidden: { opacity: 0, y: 40, filter: "blur(4px)" },
+          visible: { opacity: 1, y: 0, filter: "blur(0px)" },
+        }}
+        viewOptions={{ margin: "0px 0px -60px 0px" }}
+        transition={{ duration: 0.35, ease: "easeInOut" }}
+      >
+        <section className="how-section" id="how-it-works">
         <div className="section-header centered">
           <span className="small-label">RESEARCH METHODOLOGY</span>
           <h2>Four Steps to Defect Prevention</h2>
@@ -578,10 +610,19 @@ export default function DashboardPage() {
             <p>AI refactoring with re-analysis verification ensures zero quality regressions.</p>
           </div>
         </div>
-      </section>
+        </section>
+      </InView>
 
       {/* ================= AI EXPLANATION BLOCK ================= */}
-      <section className="explanation">
+      <InView
+        variants={{
+          hidden: { opacity: 0, y: 40, filter: "blur(4px)" },
+          visible: { opacity: 1, y: 0, filter: "blur(0px)" },
+        }}
+        viewOptions={{ margin: "0px 0px -60px 0px" }}
+        transition={{ duration: 0.35, ease: "easeInOut" }}
+      >
+        <section className="explanation">
         <div className="explanation-icon" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -601,7 +642,8 @@ export default function DashboardPage() {
             relying solely on rule-based heuristics or opaque statistical estimates.
           </p>
         </div>
-      </section>
+        </section>
+      </InView>
     </div>
   );
 }

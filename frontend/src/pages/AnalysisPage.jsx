@@ -148,6 +148,7 @@ export default function AnalysisPage() {
                   value={aiDefectProb}
                   decimals={2}
                   suffix="%"
+                  springOptions={{ bounce: 0, duration: 2000 }}
                 />
               </strong>
               <span className={`risk-pill-prominent ${aiIsDefective ? "high" : "low"}`}>
@@ -206,6 +207,7 @@ export default function AnalysisPage() {
                   value={cqRiskPercent}
                   decimals={2}
                   suffix="%"
+                  springOptions={{ bounce: 0, duration: 2000 }}
                 />
               </strong>
               <span className={`risk-pill-prominent ${cqRiskTier}`}>
@@ -263,6 +265,7 @@ export default function AnalysisPage() {
                   value={hybridScore}
                   decimals={2}
                   suffix="%"
+                  springOptions={{ bounce: 0, duration: 2000 }}
                 />
               </strong>
               <span className={`risk-pill-prominent ${overallRiskTier}`}>

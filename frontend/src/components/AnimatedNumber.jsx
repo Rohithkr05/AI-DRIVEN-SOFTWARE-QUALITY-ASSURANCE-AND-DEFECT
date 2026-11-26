@@ -1,72 +1,74 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
-export default function AnimatedNumber({ value, decimals = 0, suffix = "" }) {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  const numericValue = typeof value === "number" ? value : parseFloat(value);
-  const isNumeric = typeof numericValue === "number" && !isNaN(numericValue);
+/**
+ * Smooth AnimatedNumber component (zero-dependency requestAnimationFrame spring/ease).
+ * Counts smoothly from 0 (on mount) or previous value to target `value` over `duration` ms.
+ */
+export function AnimatedNumber({
+  value = 0,
+  className = "",
+  springOptions = { bounce: 0, duration: 2000 },
+  decimals = 0,
+  suffix = "",
+  prefix = "",
+  format,
+}) {
+  const target = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const duration = Math.max(Number(springOptions?.duration ?? 2000), 100);
 
-  const [displayValue, setDisplayValue] = useState(isNumeric ? numericValue : value);
-  const prevValueRef = useRef(isNumeric ? numericValue : value);
-  const frameRef = useRef(null);
+  const [displayValue, setDisplayValue] = useState(0);
+  const currentRef = useRef(0);
+  const rafRef = useRef(null);
 
   useEffect(() => {
-    if (!isNumeric) {
-      setDisplayValue(value);
+    const startVal = currentRef.current;
+    const endVal = target;
+    if (startVal === endVal) {
+      setDisplayValue(endVal);
       return;
     }
 
-    const startValue = typeof prevValueRef.current === "number" ? prevValueRef.current : 0;
-    const endValue = numericValue;
+    let startTime = null;
 
-    if (startValue === endValue && displayValue === endValue) {
-      return;
-    }
-
-    prevValueRef.current = endValue;
-
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (prefersReducedMotion) {
-      setDisplayValue(endValue);
-      return;
-    }
-
-    const duration = 650;
-    const startTime = performance.now();
-
-    const animate = (currentTime) => {
-      const elapsed = currentTime - startTime;
+    const step = (timestamp) => {
+      if (startTime === null) startTime = timestamp;
+      const elapsed = timestamp - startTime;
       const progress = Math.min(elapsed / duration, 1);
-      const ease = 1 - Math.pow(1 - progress, 3);
-      const current = startValue + (endValue - startValue) * ease;
+      // Smooth critically-damped ease-out (matches bounce: 0 spring feel)
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = startVal + (endVal - startVal) * eased;
 
-      setDisplayValue(current);
+      currentRef.current = next;
+      setDisplayValue(next);
 
       if (progress < 1) {
-        frameRef.current = requestAnimationFrame(animate);
+        rafRef.current = requestAnimationFrame(step);
       } else {
-        setDisplayValue(endValue);
+        currentRef.current = endVal;
+        setDisplayValue(endVal);
       }
     };
 
-    frameRef.current = requestAnimationFrame(animate);
-
+    rafRef.current = requestAnimationFrame(step);
     return () => {
-      if (frameRef.current) {
-        cancelAnimationFrame(frameRef.current);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
       }
     };
-  }, [numericValue, isNumeric, value]);
+  }, [target, duration]);
 
-  if (!isNumeric) {
-    return <>{value}{suffix}</>;
-  }
+  const formatted = format
+    ? format(displayValue)
+    : `${prefix}${displayValue.toFixed(decimals)}${suffix}`;
 
-  const formatted = decimals > 0 ? displayValue.toFixed(decimals) : Math.round(displayValue);
-  return <>{formatted}{suffix}</>;
+  return (
+    <span
+      className={className}
+      style={{ fontVariantNumeric: "tabular-nums" }}
+    >
+      {formatted}
+    </span>
+  );
 }
+
+export default AnimatedNumber;

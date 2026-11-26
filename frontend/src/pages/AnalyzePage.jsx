@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate } from "../router/Router";
 import { useApp, languageExtensionMap, allowedExtensions } from "../context/AppContext";
+import { TextShimmerWave } from "../components/TextShimmerWave";
 
 const API = "http://127.0.0.1:8000";
 
@@ -410,14 +411,14 @@ export default function AnalyzePage() {
           </label>
         </div>
 
-        {/* Analyze Software Button */}
+        {/* Analyze Code Button */}
         {file && (
           <button
             type="button"
             className="analyze-button"
             onClick={onAnalyzeClick}
             disabled={analysisLoading}
-            aria-label={analysisLoading ? "Analysing Code in progress" : "Analyze Software"}
+            aria-label={analysisLoading ? "Analysing Code in progress" : "Analyze Code"}
           >
             {analysisLoading ? (
               <span className="spinner-icon-wrapper" aria-hidden="true">
@@ -431,7 +432,21 @@ export default function AnalyzePage() {
                 <polygon points="5 3 19 12 5 21 5 3" />
               </svg>
             )}
-            <span>{analysisLoading ? "Analysing Source Code..." : "Analyze Software"}</span>
+            {analysisLoading ? (
+              <TextShimmerWave
+                baseColor="#93c5fd"
+                gradientColor="#ffffff"
+                duration={1}
+                spread={1}
+                zDistance={1}
+                scaleDistance={1.1}
+                rotateYDistance={20}
+              >
+                Analysing Code...
+              </TextShimmerWave>
+            ) : (
+              <span>Analyze Code</span>
+            )}
           </button>
         )}
 

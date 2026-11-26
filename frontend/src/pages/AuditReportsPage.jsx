@@ -3,6 +3,7 @@ import { useNavigate } from "../router/Router";
 import { useApp } from "../context/AppContext";
 import { generatePdfAuditReport } from "../utils/pdfAuditReport";
 import { calculateQualityIndex } from "../components/QualityScorecard";
+import AnimatedNumber from "../components/AnimatedNumber";
 
 export default function AuditReportsPage() {
   const navigate = useNavigate();
@@ -185,7 +186,16 @@ export default function AuditReportsPage() {
             <div className="executive-card">
               <span className="executive-label">Baseline Quality Index</span>
               <strong className="executive-value">
-                {origIndexData ? `${origIndexData.display}%` : "—"}
+                {origIndexData ? (
+                  <AnimatedNumber
+                    value={Number(origIndexData.display)}
+                    decimals={1}
+                    suffix="%"
+                    springOptions={{ bounce: 0, duration: 2000 }}
+                  />
+                ) : (
+                  "—"
+                )}
               </strong>
               <span className="executive-sub">Original Source Code</span>
             </div>
@@ -193,7 +203,16 @@ export default function AuditReportsPage() {
             <div className="executive-card">
               <span className="executive-label">Refactored Quality Index</span>
               <strong className="executive-value positive">
-                {refIndexData ? `${refIndexData.display}%` : "—"}
+                {refIndexData ? (
+                  <AnimatedNumber
+                    value={Number(refIndexData.display)}
+                    decimals={1}
+                    suffix="%"
+                    springOptions={{ bounce: 0, duration: 2000 }}
+                  />
+                ) : (
+                  "—"
+                )}
               </strong>
               <span className="executive-sub">Verified Candidate</span>
             </div>
@@ -201,14 +220,31 @@ export default function AuditReportsPage() {
             <div className="executive-card">
               <span className="executive-label">Net Shift</span>
               <strong className={`executive-value ${indexDelta >= 0 ? "positive" : "negative"}`}>
-                {indexDelta !== null ? (indexDelta > 0 ? `+${indexDelta.toFixed(1)} pts` : `${indexDelta.toFixed(1)} pts`) : "—"}
+                {indexDelta !== null ? (
+                  <AnimatedNumber
+                    value={indexDelta}
+                    decimals={1}
+                    prefix={indexDelta > 0 ? "+" : ""}
+                    suffix=" pts"
+                    springOptions={{ bounce: 0, duration: 2000 }}
+                  />
+                ) : (
+                  "—"
+                )}
               </strong>
               <span className="executive-sub">Status: {overallOutcome}</span>
             </div>
 
             <div className="executive-card">
               <span className="executive-label">Four-Pillar Integrity</span>
-              <strong className="executive-value blue">4 / 4 Checks</strong>
+              <strong className="executive-value blue">
+                <AnimatedNumber
+                  value={4}
+                  decimals={0}
+                  suffix=" / 4 Checks"
+                  springOptions={{ bounce: 0, duration: 2000 }}
+                />
+              </strong>
               <span className="executive-sub">Syntax &amp; Static Verified</span>
             </div>
           </div>

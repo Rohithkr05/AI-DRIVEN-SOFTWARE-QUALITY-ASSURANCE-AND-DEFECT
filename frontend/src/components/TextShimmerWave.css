@@ -1,0 +1,44 @@
+.tsw-root {
+  --base-color: #0d74ce;
+  --base-gradient-color: #5eb1ef;
+  --tsw-z: 1px;
+  --tsw-scale: 1.1;
+  --tsw-rotate-y: 20deg;
+
+  position: relative;
+  display: inline-block;
+  perspective: 500px;
+}
+
+.tsw-inner {
+  display: inline-flex;
+  align-items: center;
+  transform-style: preserve-3d;
+}
+
+.tsw-char {
+  display: inline-block;
+  white-space: pre;
+  color: var(--base-color);
+  transform-style: preserve-3d;
+  animation-name: tsw-wave;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, color;
+}
+
+@keyframes tsw-wave {
+  0%,
+  100% {
+    transform: translateZ(0px) scale(1) rotateY(0deg);
+    color: var(--base-color);
+  }
+  35% {
+    transform: translateZ(var(--tsw-z)) scale(var(--tsw-scale)) rotateY(var(--tsw-rotate-y));
+    color: var(--base-gradient-color);
+  }
+  70% {
+    transform: translateZ(0px) scale(1) rotateY(0deg);
+    color: var(--base-color);
+  }
+}
