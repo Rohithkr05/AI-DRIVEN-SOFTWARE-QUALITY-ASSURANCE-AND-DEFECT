@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 
 const API = "http://127.0.0.1:8000";
 
@@ -8,64 +8,73 @@ function formatDate(isoStr) {
   catch { return isoStr; }
 }
 
-function MiniChart({ data, valueKey, color, label, asPercent }) {
-  const canvasRef = useRef(null);
+function downsampleData(data, maxPoints = 72) {
+  if (!data || data.length <= maxPoints) return data || [];
+  const sampled = [];
+  const step = (data.length - 1) / (maxPoints - 1);
+  for (let i = 0; i < maxPoints; i++) {
+    const idx = Math.min(Math.round(i * step), data.length - 1);
+    sampled.push(data[idx]);
+  }
+  return sampled;
+}
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !data || data.length === 0) return;
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-    const values = data.map(d => parseFloat(d[valueKey]) || 0);
+function buildSmoothSvgPath(points) {
+  if (points.length === 0) return "";
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  let d = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const midX = (p0.x + p1.x) / 2;
+    d += ` C ${midX.toFixed(2)} ${p0.y.toFixed(2)}, ${midX.toFixed(2)} ${p1.y.toFixed(2)}, ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
+  }
+  return d;
+}
+
+function formatMetricVal(val, asPercent) {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return asPercent ? `${(val * 100).toFixed(1)}%` : val.toFixed(2);
+}
+
+function MiniChart({ data, valueKey, color, label, asPercent }) {
+  const [hoverIdx, setHoverIdx] = useState(null);
+  const gradId = useMemo(
+    () => `grad-${valueKey.replace(/[^a-z0-9]/gi, "")}`,
+    [valueKey]
+  );
+
+  const sampled = useMemo(() => downsampleData(data, 72), [data]);
+
+  const chartModel = useMemo(() => {
+    if (!sampled || sampled.length === 0) return null;
+    const W = 360;
+    const H = 128;
+    const padX = 8;
+    const padTop = 12;
+    const padBottom = 14;
+    const plotH = H - padTop - padBottom;
+    const plotW = W - padX * 2;
+
+    const values = sampled.map((d) => parseFloat(d[valueKey]) || 0);
     const min = Math.min(...values);
     const max = Math.max(...values);
     const range = max - min || 1;
 
-    ctx.clearRect(0, 0, w, h);
-
-    // Draw area fill
-    const gradient = ctx.createLinearGradient(0, 0, 0, h);
-    gradient.addColorStop(0, color + "55");
-    gradient.addColorStop(1, color + "00");
-
-    ctx.beginPath();
-    ctx.moveTo(0, h);
-    values.forEach((v, i) => {
-      const x = (i / (values.length - 1 || 1)) * w;
-      const y = h - ((v - min) / range) * (h - 8) - 4;
-      if (i === 0) ctx.lineTo(x, y);
-      else ctx.lineTo(x, y);
+    const points = values.map((v, i) => {
+      const x =
+        sampled.length === 1
+          ? padX + plotW / 2
+          : padX + (i / (sampled.length - 1)) * plotW;
+      const y = padTop + plotH - ((v - min) / range) * plotH;
+      return { x, y, v, raw: sampled[i] };
     });
-    ctx.lineTo(w, h);
-    ctx.closePath();
-    ctx.fillStyle = gradient;
-    ctx.fill();
 
-    // Draw line
-    ctx.beginPath();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.lineJoin = "round";
-    values.forEach((v, i) => {
-      const x = (i / (values.length - 1 || 1)) * w;
-      const y = h - ((v - min) / range) * (h - 8) - 4;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
+    const linePath = buildSmoothSvgPath(points);
+    const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(2)} ${(H - padBottom).toFixed(2)} L ${points[0].x.toFixed(2)} ${(H - padBottom).toFixed(2)} Z`;
 
-    // Draw last point dot
-    if (values.length > 0) {
-      const lv = values[values.length - 1];
-      const lx = w;
-      const ly = h - ((lv - min) / range) * (h - 8) - 4;
-      ctx.beginPath();
-      ctx.arc(lx - 1, ly, 4, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-    }
-  }, [data, valueKey, color]);
+    return { W, H, padX, padTop, padBottom, plotH, min, max, points, linePath, areaPath };
+  }, [sampled, valueKey]);
 
   const summary = data && data.length > 0 ? {
     first: parseFloat(data[0][valueKey]) || 0,
@@ -77,6 +86,19 @@ function MiniChart({ data, valueKey, color, label, asPercent }) {
     ? ((summary.latest - summary.first) / Math.abs(summary.first) * 100)
     : null;
 
+  const activePoint =
+    chartModel && hoverIdx !== null && chartModel.points[hoverIdx]
+      ? chartModel.points[hoverIdx]
+      : null;
+
+  const handleMouseMove = (e) => {
+    if (!chartModel || chartModel.points.length === 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(rect.width, 1)));
+    const idx = Math.round(relX * (chartModel.points.length - 1));
+    setHoverIdx(idx);
+  };
+
   return (
     <div className="trend-chart-card">
       <div className="trend-chart-header">
@@ -87,17 +109,108 @@ function MiniChart({ data, valueKey, color, label, asPercent }) {
           </span>
         )}
       </div>
-      {data && data.length > 0 ? (
+      {chartModel ? (
         <>
-          <canvas ref={canvasRef} width={240} height={80} style={{ width: "100%", height: "80px" }} aria-label={`${label} trend chart`} />
+          <div
+            className="trend-chart-svg-wrap"
+            onMouseMove={handleMouseMove}
+            onMouseLeave={() => setHoverIdx(null)}
+          >
+            <div className="trend-y-labels" aria-hidden="true">
+              <span>{formatMetricVal(chartModel.max, asPercent)}</span>
+              <span>{formatMetricVal((chartModel.max + chartModel.min) / 2, asPercent)}</span>
+              <span>{formatMetricVal(chartModel.min, asPercent)}</span>
+            </div>
+
+            <svg
+              viewBox={`0 0 ${chartModel.W} ${chartModel.H}`}
+              className="trend-chart-svg"
+              role="img"
+              aria-label={`${label} trend chart`}
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={color} stopOpacity="0.34" />
+                  <stop offset="75%" stopColor={color} stopOpacity="0.06" />
+                  <stop offset="100%" stopColor={color} stopOpacity="0" />
+                </linearGradient>
+              </defs>
+
+              {[0, 0.5, 1].map((frac) => {
+                const gy = chartModel.padTop + chartModel.plotH * frac;
+                return (
+                  <line
+                    key={frac}
+                    x1={chartModel.padX}
+                    y1={gy}
+                    x2={chartModel.W - chartModel.padX}
+                    y2={gy}
+                    className="trend-grid-line"
+                  />
+                );
+              })}
+
+              <path d={chartModel.areaPath} fill={`url(#${gradId})`} />
+              <path
+                d={chartModel.linePath}
+                fill="none"
+                stroke={color}
+                strokeWidth="2.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+
+              {activePoint ? (
+                <>
+                  <line
+                    x1={activePoint.x}
+                    y1={chartModel.padTop}
+                    x2={activePoint.x}
+                    y2={chartModel.H - chartModel.padBottom}
+                    className="trend-crosshair"
+                  />
+                  <circle cx={activePoint.x} cy={activePoint.y} r="7" fill={color} fillOpacity="0.22" />
+                  <circle cx={activePoint.x} cy={activePoint.y} r="4" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+                </>
+              ) : (
+                (() => {
+                  const last = chartModel.points[chartModel.points.length - 1];
+                  return (
+                    <>
+                      <circle cx={last.x} cy={last.y} r="6.5" fill={color} fillOpacity="0.22" />
+                      <circle cx={last.x} cy={last.y} r="3.5" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+                    </>
+                  );
+                })()
+              )}
+            </svg>
+
+            {activePoint && (
+              <div
+                className="trend-tooltip"
+                style={{
+                  left: `${Math.min(82, Math.max(18, (activePoint.x / chartModel.W) * 100))}%`,
+                }}
+              >
+                <div className="trend-tooltip-val" style={{ color }}>
+                  {formatMetricVal(activePoint.v, asPercent)}
+                </div>
+                <div className="trend-tooltip-meta">
+                  {activePoint.raw?.filename ? `${activePoint.raw.filename} · ` : ""}
+                  {formatDate(activePoint.raw?.analysis_timestamp)}
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="trend-summary-row">
             <div>
               <span className="field-label">First</span>
-              <strong>{summary ? (asPercent ? (summary.first * 100).toFixed(1) + "%" : summary.first.toFixed(2)) : "—"}</strong>
+              <strong>{summary ? formatMetricVal(summary.first, asPercent) : "—"}</strong>
             </div>
             <div>
               <span className="field-label">Latest</span>
-              <strong>{summary ? (asPercent ? (summary.latest * 100).toFixed(1) + "%" : summary.latest.toFixed(2)) : "—"}</strong>
+              <strong>{summary ? formatMetricVal(summary.latest, asPercent) : "—"}</strong>
             </div>
             <div>
               <span className="field-label">% Change</span>
@@ -121,6 +234,8 @@ function MiniChart({ data, valueKey, color, label, asPercent }) {
 }
 
 function RiskTimeline({ data }) {
+  const [hoveredBar, setHoveredBar] = useState(null);
+
   if (!data || data.length === 0) return (
     <div className="trend-chart-card">
       <div className="trend-chart-header"><span className="trend-chart-label">Final Risk Level Over Time</span></div>
@@ -128,33 +243,90 @@ function RiskTimeline({ data }) {
     </div>
   );
 
-  const riskMap = { LOW: 1, MEDIUM: 2, HIGH: 3 };
   const colorMap = { HIGH: "#ef4444", MEDIUM: "#f59e0b", LOW: "#22c55e" };
+  const heightMap = { HIGH: "100%", MEDIUM: "64%", LOW: "34%" };
+
+  const counts = data.reduce(
+    (acc, d) => {
+      const lvl = (d.final_risk_level || "LOW").toUpperCase();
+      if (lvl === "HIGH") acc.HIGH += 1;
+      else if (lvl === "MEDIUM") acc.MEDIUM += 1;
+      else acc.LOW += 1;
+      return acc;
+    },
+    { HIGH: 0, MEDIUM: 0, LOW: 0 }
+  );
+
+  const total = data.length;
+  const highPct = ((counts.HIGH / total) * 100).toFixed(1);
+  const medPct = ((counts.MEDIUM / total) * 100).toFixed(1);
+  const lowPct = ((counts.LOW / total) * 100).toFixed(1);
+  const recentSample = downsampleData(data, 44);
 
   return (
     <div className="trend-chart-card">
-      <div className="trend-chart-header"><span className="trend-chart-label">Final Risk Level Over Time</span></div>
-      <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", padding: "0.75rem 0" }}>
-        {data.map((d, i) => (
-          <div key={i} style={{ textAlign: "center", minWidth: "48px" }}>
-            <div style={{
-              width: "14px", height: "14px", borderRadius: "50%",
-              background: colorMap[d.final_risk_level?.toUpperCase()] || "#888",
-              margin: "0 auto 2px",
-            }} title={d.final_risk_level} />
-            <span style={{ fontSize: "0.55rem", color: "var(--text-muted)" }}>
-              {formatDate(d.analysis_timestamp)}
-            </span>
-          </div>
-        ))}
+      <div className="trend-chart-header">
+        <span className="trend-chart-label">Final Risk Level Over Time</span>
+        <span className="trend-delta" style={{ color: "var(--text-secondary)", background: "rgba(148,163,184,0.12)" }}>
+          {total} runs
+        </span>
       </div>
-      <div style={{ display: "flex", gap: "1rem", fontSize: "0.72rem", color: "var(--text-muted)" }}>
-        {[["HIGH", "#ef4444"], ["MEDIUM", "#f59e0b"], ["LOW", "#22c55e"]].map(([label, color]) => (
-          <span key={label} style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: color, display: "inline-block" }} />
-            {label}
-          </span>
-        ))}
+
+      {/* Proportional Risk Distribution Bar */}
+      <div className="risk-dist-stack" aria-label="Risk distribution">
+        {counts.HIGH > 0 && <div style={{ width: `${highPct}%`, background: "#ef4444" }} title={`HIGH: ${counts.HIGH} (${highPct}%)`} />}
+        {counts.MEDIUM > 0 && <div style={{ width: `${medPct}%`, background: "#f59e0b" }} title={`MEDIUM: ${counts.MEDIUM} (${medPct}%)`} />}
+        {counts.LOW > 0 && <div style={{ width: `${lowPct}%`, background: "#22c55e" }} title={`LOW: ${counts.LOW} (${lowPct}%)`} />}
+      </div>
+
+      {/* Interactive Sampled Timeline Strip */}
+      <div className="risk-timeline-strip-wrap">
+        <div className="risk-timeline-bars">
+          {recentSample.map((d, i) => {
+            const lvl = (d.final_risk_level || "LOW").toUpperCase();
+            const bg = colorMap[lvl] || "#64748b";
+            return (
+              <div
+                key={i}
+                className={`risk-bar-item ${hoveredBar === i ? "is-active" : ""}`}
+                style={{ height: heightMap[lvl] || "34%", background: bg }}
+                onMouseEnter={() => setHoveredBar(i)}
+                onMouseLeave={() => setHoveredBar(null)}
+                aria-label={`${lvl} on ${formatDate(d.analysis_timestamp)}`}
+              />
+            );
+          })}
+        </div>
+
+        {hoveredBar !== null && recentSample[hoveredBar] && (
+          <div className="trend-tooltip" style={{ left: "50%" }}>
+            <div
+              className="trend-tooltip-val"
+              style={{ color: colorMap[(recentSample[hoveredBar].final_risk_level || "LOW").toUpperCase()] || "#94a3b8" }}
+            >
+              {(recentSample[hoveredBar].final_risk_level || "LOW").toUpperCase()} RISK
+            </div>
+            <div className="trend-tooltip-meta">
+              {recentSample[hoveredBar].filename ? `${recentSample[hoveredBar].filename} · ` : ""}
+              {formatDate(recentSample[hoveredBar].analysis_timestamp)}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="trend-summary-row">
+        <div>
+          <span className="field-label" style={{ color: "#ef4444" }}>High</span>
+          <strong>{counts.HIGH} ({highPct}%)</strong>
+        </div>
+        <div>
+          <span className="field-label" style={{ color: "#f59e0b" }}>Medium</span>
+          <strong>{counts.MEDIUM} ({medPct}%)</strong>
+        </div>
+        <div>
+          <span className="field-label" style={{ color: "#22c55e" }}>Low</span>
+          <strong>{counts.LOW} ({lowPct}%)</strong>
+        </div>
       </div>
     </div>
   );

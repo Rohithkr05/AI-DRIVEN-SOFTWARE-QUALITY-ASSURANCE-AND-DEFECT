@@ -29,18 +29,19 @@
   --radius-xl: 16px;
   --radius-full: 9999px;
 
-  /* Canvas Background - Deep Near-Black Obsidian with Charcoal Grid */
-  --bg-canvas: #07090e;
+  /* Canvas Background - Carbon (#101317) to Graphite (#343A40) with Electric Blue (#3B82F6) glow */
+  --bg-canvas: #101317;
   --bg-gradient:
-    radial-gradient(ellipse 70% 35% at 50% -5%, rgba(6, 182, 212, 0.12), transparent 65%),
-    linear-gradient(180deg, #07090e 0%, #090c14 55%, #05070a 100%);
+    radial-gradient(ellipse 75% 40% at 50% -5%, rgba(59, 130, 246, 0.16), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 85% 22%, rgba(52, 58, 64, 0.42), transparent 65%),
+    linear-gradient(180deg, #101317 0%, #1d2228 55%, #343A40 100%);
 
-  /* High-Contrast Text Tokens (WCAG AA/AAA) */
-  --text-primary: #f1f5f9;
-  --text-heading: #ffffff;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-dim: #475569;
+  /* High-Contrast Text Tokens (Frost White & Cool Silver) */
+  --text-primary: #F4F7FA;
+  --text-heading: #F4F7FA;
+  --text-secondary: #AAB2BD;
+  --text-muted: #8892a0;
+  --text-dim: #5c6572;
 
   /* Premium Charcoal Surface Tokens */
   --glass-surface: rgba(13, 17, 26, 0.82);
@@ -56,6 +57,8 @@
   --glass-border-subtle: rgba(255, 255, 255, 0.04);
   --glass-border-hover: rgba(6, 182, 212, 0.35);
   --glass-border-accent: rgba(6, 182, 212, 0.45);
+  --bg-surface: var(--glass-surface);
+  --border-color: var(--glass-border);
 
   /* Deep Shadows & Elevation */
   --glass-shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -69,14 +72,14 @@
                       border-color 0.25s ease,
                       background 0.25s ease;
 
-  /* Brand & Accents - Electric Cyan & Vibrant Cobalt Blue */
-  --primary-accent: #06b6d4;
-  --primary-accent-hover: #22d3ee;
-  --primary-accent-glow: rgba(6, 182, 212, 0.32);
-  --primary-gradient: linear-gradient(135deg, #06b6d4 0%, #2563eb 100%);
-  --cyan-text-gradient: linear-gradient(90deg, #22d3ee 0%, #38bdf8 100%);
-  --hero-title-gradient: linear-gradient(90deg, #ffffff 40%, #cbd5e1 100%);
-  --brand-icon-shadow: 0 6px 20px rgba(6, 182, 212, 0.3);
+  /* Brand & Accents - Electric Blue (#3B82F6) & Cool Silver (#AAB2BD) */
+  --primary-accent: #3B82F6;
+  --primary-accent-hover: #60a5fa;
+  --primary-accent-glow: rgba(59, 130, 246, 0.34);
+  --primary-gradient: linear-gradient(135deg, #3B82F6 0%, #2563eb 100%);
+  --cyan-text-gradient: linear-gradient(90deg, #3B82F6 0%, #AAB2BD 100%);
+  --hero-title-gradient: linear-gradient(90deg, #F4F7FA 40%, #AAB2BD 100%);
+  --brand-icon-shadow: 0 6px 20px rgba(59, 130, 246, 0.32);
 
   /* Upload & Action Elements */
   --upload-bg: rgba(6, 182, 212, 0.02);
@@ -150,17 +153,18 @@
   --radius-xl: 16px;
   --radius-full: 9999px;
 
-  /* Soft Light Canvas with Crisp Neutral Wash */
-  --bg-canvas: #f8fafc;
+  /* Soft Light Canvas - Frost White (#F4F7FA) with Cool Silver & Electric Blue */
+  --bg-canvas: #F4F7FA;
   --bg-gradient:
-    linear-gradient(180deg, #ffffff 0%, #f8fafc 40%, #f1f5f9 100%);
+    radial-gradient(ellipse 75% 40% at 50% -5%, rgba(59, 130, 246, 0.12), transparent 60%),
+    linear-gradient(180deg, #F4F7FA 0%, #edf1f7 45%, #e2e8f0 100%);
 
-  /* High Contrast Text Colors (WCAG AAA) */
-  --text-primary: #0f172a;
-  --text-heading: #020617;
-  --text-secondary: #334155;
-  --text-muted: #475569;
-  --text-dim: #64748b;
+  /* High Contrast Text Colors (Carbon & Graphite) */
+  --text-primary: #101317;
+  --text-heading: #101317;
+  --text-secondary: #343A40;
+  --text-muted: #5a636e;
+  --text-dim: #7b8591;
 
   /* Translucent White Glassmorphic Surfaces */
   --glass-surface: rgba(255, 255, 255, 0.85);
@@ -176,6 +180,8 @@
   --glass-border-subtle: rgba(226, 232, 240, 0.8);
   --glass-border-hover: rgba(148, 163, 184, 0.65);
   --glass-border-accent: rgba(37, 99, 235, 0.35);
+  --bg-surface: var(--glass-surface);
+  --border-color: var(--glass-border);
 
   /* Soft Light Shadows for Depth */
   --glass-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -9417,23 +9423,131 @@ footer p {
 /* ── Trend charts grid ───────────────────────────────────────── */
 .trend-charts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1.15rem;
   margin-bottom: 1.5rem;
 }
 
 .trend-chart-card {
-  background: var(--bg-card, rgba(255,255,255,0.04));
+  background: var(--glass-surface, rgba(255,255,255,0.04));
   border: 1px solid var(--border-color, rgba(255,255,255,0.08));
-  border-radius: 12px;
-  padding: 1rem;
+  border-radius: 14px;
+  padding: 1.15rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  transition: box-shadow 0.2s;
+  gap: 0.7rem;
+  transition: box-shadow 0.2s, border-color 0.2s, transform 0.2s;
+  position: relative;
 }
 .trend-chart-card:hover {
-  box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  border-color: var(--glass-border-hover, rgba(59, 130, 246, 0.35));
+}
+.trend-chart-svg-wrap {
+  position: relative;
+  width: 100%;
+  height: 132px;
+  display: flex;
+  align-items: stretch;
+  cursor: crosshair;
+}
+.trend-y-labels {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 0.64rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted, #64748b);
+  pointer-events: none;
+  z-index: 1;
+}
+.trend-chart-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.trend-grid-line {
+  stroke: rgba(148, 163, 184, 0.14);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.trend-crosshair {
+  stroke: rgba(148, 163, 184, 0.45);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.trend-tooltip {
+  position: absolute;
+  top: -6px;
+  transform: translateX(-50%);
+  background: var(--glass-surface-elevated, rgba(16, 19, 23, 0.96));
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+  padding: 0.35rem 0.6rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: 10;
+  white-space: nowrap;
+  text-align: center;
+}
+.trend-tooltip-val {
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+}
+.trend-tooltip-meta {
+  font-size: 0.64rem;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.risk-dist-stack {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+  background: rgba(148, 163, 184, 0.12);
+}
+.risk-timeline-strip-wrap {
+  position: relative;
+  width: 100%;
+  height: 98px;
+  display: flex;
+  align-items: flex-end;
+  padding: 12px 0 4px;
+}
+.risk-timeline-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+}
+.risk-bar-item {
+  flex: 1;
+  min-width: 3px;
+  border-radius: 3px 3px 1px 1px;
+  opacity: 0.82;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  cursor: pointer;
+}
+.risk-bar-item:hover,
+.risk-bar-item.is-active {
+  opacity: 1;
+  transform: scaleY(1.08);
+}
+[data-theme="light"] .trend-grid-line {
+  stroke: rgba(52, 58, 64, 0.12);
+}
+[data-theme="light"] .trend-tooltip {
+  background: #ffffff;
+  border-color: rgba(148, 163, 184, 0.45);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
 }
 .trend-chart-header {
   display: flex;
@@ -10598,6 +10712,67 @@ footer p {
   color: #6366f1;
   font-weight: bold;
 }
+
+/* Light Mode Overrides for Recommendations & Phased Optimization Roadmap */
+[data-theme="light"] .rec-stat-card.critical {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.08) 0%, #ffffff 100%);
+}
+[data-theme="light"] .rec-stat-card.high {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.07) 0%, #ffffff 100%);
+}
+[data-theme="light"] .rec-stat-card.medium {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, #ffffff 100%);
+}
+[data-theme="light"] .rec-stat-card.low {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.08) 0%, #ffffff 100%);
+}
+[data-theme="light"] .rec-stat-card.critical .rec-stat-value { color: #dc2626; }
+[data-theme="light"] .rec-stat-card.high .rec-stat-value { color: #ea580c; }
+[data-theme="light"] .rec-stat-card.medium .rec-stat-value { color: #d97706; }
+[data-theme="light"] .rec-stat-card.low .rec-stat-value { color: #16a34a; }
+
+[data-theme="light"] .mode-btn,
+[data-theme="light"] .pill-btn {
+  background: rgba(15, 23, 42, 0.05);
+  color: #343A40;
+}
+[data-theme="light"] .mode-btn:hover,
+[data-theme="light"] .pill-btn:hover {
+  background: rgba(15, 23, 42, 0.09);
+  color: #101317;
+}
+[data-theme="light"] .pill-count {
+  background: rgba(15, 23, 42, 0.08);
+  color: #101317;
+}
+[data-theme="light"] .dist-bar-track,
+[data-theme="light"] .completion-track {
+  background: rgba(15, 23, 42, 0.08);
+}
+[data-theme="light"] .rec-search-box .search-input {
+  background: #ffffff;
+  border-color: rgba(148, 163, 184, 0.65);
+  color: #101317;
+}
+[data-theme="light"] .rec-card-header:hover {
+  background: rgba(15, 23, 42, 0.025);
+}
+[data-theme="light"] .rec-p-index {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #343A40;
+}
+[data-theme="light"] .roadmap-phase-card {
+  background: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+[data-theme="light"] .phase-badge {
+  color: #2563eb;
+}
+[data-theme="light"] .tag-critical { background: rgba(220, 38, 38, 0.12); color: #b91c1c; }
+[data-theme="light"] .tag-high { background: rgba(234, 88, 12, 0.12); color: #c2410c; }
+[data-theme="light"] .tag-medium { background: rgba(217, 119, 6, 0.14); color: #b45309; }
+[data-theme="light"] .tag-low { background: rgba(22, 163, 74, 0.12); color: #15803d; }
 
 /* Universal Language-Aware Recommendations - 5 Organized Sections */
 .beginner-guide-grid {
